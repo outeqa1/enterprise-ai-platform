@@ -1,8 +1,23 @@
 """Точка входа HTTP API."""
 
+from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+
 from fastapi import FastAPI
 
-app = FastAPI(title="Enterprise AI Platform")
+from app.database import get_engine
+from app.routes import router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    yield
+    if get_engine.cache_info().currsize:
+        await get_engine().dispose()
+        get_engine.cache_clear()
+
+app = FastAPI(title="Enterprise AI Platform", lifespan=lifespan)
+app.include_router(router)
 
 
 @app.get("/health")

@@ -1,45 +1,60 @@
 # Enterprise AI Platform
 
-Учебный портфолио-проект: платформа для работы с документами и AI-агентами. Сейчас подготовлен минимальный HTTP API. План развития находится в [ROADMAP.md](ROADMAP.md).
+Учебный проект для работы с документами и будущей RAG-системой. Сейчас реализованы FastAPI и асинхронный CRUD текстовых документов в PostgreSQL. План развития — в [ROADMAP.md](ROADMAP.md).
 
-## Подготовка в Windows PowerShell
+## Установка в Windows и PowerShell
 
-Требуется Python 3.12 и Git. Docker для текущего примера не нужен. Откройте папку проекта в VS Code и выполните команды в его терминале PowerShell:
-
-```powershell
-py -3.12 --version
-git --version
-```
-
-Первая команда проверяет доступность Python 3.12 через Python Launcher, вторая — Git. Если `py` недоступен, укажите полный путь к установленному `python.exe` версии 3.12 вместо `py -3.12` в следующих командах.
-
-Например, для пользовательской установки в стандартном каталоге создание окружения может выглядеть так:
-
-```powershell
-& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv .venv
-```
-
-Символ `&` запускает программу по указанному пути; команда создаёт `.venv` в текущей папке.
+Нужны Python 3.12, Git и запущенный Docker Desktop с Linux containers. В терминале VS Code откройте корень проекта и выполните:
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
 ```
 
-Первая команда создаёт отдельное виртуальное окружение `.venv`, вторая устанавливает в него зависимости проекта. Прямой путь к интерпретатору позволяет работать без активации окружения и изменения политики выполнения PowerShell. В VS Code выберите `.venv\Scripts\python.exe` через **Python: Select Interpreter**.
+Команды создают изолированное виртуальное окружение, устанавливают зависимости и копируют пример локальных настроек. Если `py` недоступен, используйте полный путь к Python 3.12: `& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv .venv`. В VS Code выберите `.venv\Scripts\python.exe` через **Python: Select Interpreter**. Прямой путь к Python не требует активации окружения.
 
-## Запуск и проверка
+В `.env` указан только учебный пароль. Для своей установки измените `POSTGRES_PASSWORD` и пароль в `DATABASE_URL` согласованно; специальные символы в URL нужно кодировать. `.env` не включается в Git. Параметры PostgreSQL используются при первом создании тома; изменение переменных само по себе не меняет пользователя и пароль уже существующей базы.
+
+```powershell
+docker compose up -d --wait
+.\.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+Первая команда запускает PostgreSQL и ждёт готовности, вторая применяет миграции к базе из `DATABASE_URL`. Данные хранятся в именованном Docker-томе. Приложение запускается на Windows и подключается к порту `127.0.0.1:5432`; при изменении `POSTGRES_PORT` измените порт и в `DATABASE_URL`.
+
+## Запуск API
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-Uvicorn запускает объект `app` из файла `app/main.py`; `--reload` перезапускает сервер при изменениях кода. Откройте `http://127.0.0.1:8000/health`: ответ должен быть `{"status":"ok"}`. Интерактивная документация FastAPI доступна по `http://127.0.0.1:8000/docs`. Остановите сервер сочетанием Ctrl+C.
+Команда запускает сервер разработки. Swagger UI: http://127.0.0.1:8000/docs. `GET /health` проверяет ответ приложения, а не соединение с базой. Остановить сервер можно через `Ctrl+C`.
+
+В Swagger доступны `POST /documents`, `GET /documents`, `GET /documents/{id}`, `PUT /documents/{id}` и `DELETE /documents/{id}`. Для создания передайте, например, `{"title":"Пример","content":"Текст документа","source":"manual"}`; `source` необязателен. `PUT` заменяет поля документа целиком. Список поддерживает `offset` и `limit` (до 100). ID — UUID, отсутствующий документ возвращает 404, ошибки валидации — 422. Пока API не имеет аутентификации и предназначен для локального обучения.
+
+## Тесты
+
+После запуска PostgreSQL и применения миграции в том же PowerShell:
 
 ```powershell
+$env:TEST_DATABASE_URL = (Get-Content .env | Where-Object { $_ -like 'DATABASE_URL=*' }) -replace '^DATABASE_URL=', ''
 .\.venv\Scripts\python.exe -m pytest -q
+Remove-Item Env:TEST_DATABASE_URL
 ```
 
-Команда запускает автоматические тесты через Python из окружения проекта. Тест проверяет HTTP-код и содержимое ответа `/health`.
+Первая команда задаёт адрес тестовой базы в текущем терминале; вторая запускает тесты, последняя удаляет переменную из текущего процесса PowerShell. Интеграционные тесты проверяют CRUD на PostgreSQL в транзакции с откатом. Используйте отдельную тестовую базу при работе с ценными данными. Без `TEST_DATABASE_URL` интеграционные тесты пропускаются, а не считаются проверкой базы.
 
-`/health` подтверждает только то, что приложение отвечает; подключений к базе данных и другим сервисам пока нет.
+```powershell
+docker compose stop
+```
+
+Эта команда останавливает PostgreSQL, сохраняя контейнер и том. Для повторного запуска используйте `docker compose up -d --wait`.
+
+## Устройство
+
+- `app/config.py` читает настройки через Pydantic Settings; `app/database.py` создаёт асинхронный engine и сессии.
+- `app/models.py` описывает таблицу SQLAlchemy; `app/schemas.py` — входные и выходные схемы Pydantic.
+- `app/repository.py` выполняет запросы и фиксирует транзакции; `app/routes.py` преобразует HTTP-запросы в вызовы репозитория; `app/main.py` собирает приложение.
+- `migrations/` содержит настройки Alembic и историю изменений схемы; `compose.yaml` описывает PostgreSQL.
+- `tests/` содержит тесты состояния и интеграционные проверки API.
