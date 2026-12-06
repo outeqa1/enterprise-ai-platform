@@ -1,2 +1,45 @@
-# enterprise-ai-platform
-Multi-agent AI platform with RAG and open-source LLMs
+# Enterprise AI Platform
+
+Учебный портфолио-проект: платформа для работы с документами и AI-агентами. Сейчас подготовлен минимальный HTTP API. План развития находится в [ROADMAP.md](ROADMAP.md).
+
+## Подготовка в Windows PowerShell
+
+Требуется Python 3.12 и Git. Docker для текущего примера не нужен. Откройте папку проекта в VS Code и выполните команды в его терминале PowerShell:
+
+```powershell
+py -3.12 --version
+git --version
+```
+
+Первая команда проверяет доступность Python 3.12 через Python Launcher, вторая — Git. Если `py` недоступен, укажите полный путь к установленному `python.exe` версии 3.12 вместо `py -3.12` в следующих командах.
+
+Например, для пользовательской установки в стандартном каталоге создание окружения может выглядеть так:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv .venv
+```
+
+Символ `&` запускает программу по указанному пути; команда создаёт `.venv` в текущей папке.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Первая команда создаёт отдельное виртуальное окружение `.venv`, вторая устанавливает в него зависимости проекта. Прямой путь к интерпретатору позволяет работать без активации окружения и изменения политики выполнения PowerShell. В VS Code выберите `.venv\Scripts\python.exe` через **Python: Select Interpreter**.
+
+## Запуск и проверка
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+Uvicorn запускает объект `app` из файла `app/main.py`; `--reload` перезапускает сервер при изменениях кода. Откройте `http://127.0.0.1:8000/health`: ответ должен быть `{"status":"ok"}`. Интерактивная документация FastAPI доступна по `http://127.0.0.1:8000/docs`. Остановите сервер сочетанием Ctrl+C.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Команда запускает автоматические тесты через Python из окружения проекта. Тест проверяет HTTP-код и содержимое ответа `/health`.
+
+`/health` подтверждает только то, что приложение отвечает; подключений к базе данных и другим сервисам пока нет.
