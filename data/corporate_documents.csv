@@ -47,3 +47,51 @@ text,label
 "План обновления серверной инфраструктуры",it
 "Настройка прав пользователей в системе",it
 "Диагностика подключения к сети офиса",it
+"The treasury team reconciled outstanding supplier invoices",finance
+"Quarterly spending forecasts require approval from the controller",finance
+"Record the travel reimbursement in the accounting ledger",finance
+"The finance committee reviewed cash reserves and liabilities",finance
+"Prepare the monthly income statement for management",finance
+"Our tax adviser calculated the corporation tax payment",finance
+"Purchase orders must match the vendor billing statement",finance
+"The expense report includes receipts from the conference",finance
+"Forecast operating costs for the upcoming fiscal period",finance
+"The auditor requested supporting documents for revenue recognition",finance
+"Approve a wire transfer for the consulting contract",finance
+"The budget variance was caused by higher utility costs",finance
+"Accounting closed the books at the end of March",finance
+"Update the depreciation schedule for office assets",finance
+"The accounts payable team is investigating a duplicate charge",finance
+"Review the annual balance sheet before the board meeting",finance
+"The recruitment team scheduled interviews for the analyst vacancy",hr
+"Employees can request parental leave through the staff portal",hr
+"New hires must complete workplace orientation this week",hr
+"The manager submitted an employee promotion recommendation",hr
+"Human resources revised the remote work policy",hr
+"The candidate accepted the job offer and start date",hr
+"Arrange a performance review with each team member",hr
+"The training coordinator published the leadership workshop schedule",hr
+"Submit the signed employment agreement to personnel",hr
+"Our benefits team answered questions about health coverage",hr
+"The resignation notice starts the employee offboarding process",hr
+"Staff members should complete the annual engagement survey",hr
+"The recruiter screened applications for the engineering role",hr
+"The team lead approved a flexible working arrangement",hr
+"Personnel records must reflect the revised job title",hr
+"An employee requested a workplace accommodation",hr
+"The help desk restored access to the shared drive",it
+"Apply the security patch to all production servers",it
+"The network team diagnosed a failed wireless access point",it
+"A monitoring alert reports high memory usage on the database host",it
+"Create a user account with restricted system permissions",it
+"The incident response team investigated suspicious login attempts",it
+"Restore a database backup in the recovery environment",it
+"The software deployment pipeline failed during integration",it
+"Configure multifactor authentication for remote access",it
+"Replace the expired certificate on the application gateway",it
+"Engineers updated the firewall rules for the internal service",it
+"The workstation requires a new operating system image",it
+"Test the disaster recovery procedure for the virtual machines",it
+"The administrator rotated credentials for the service account",it
+"Support investigated intermittent VPN connection errors",it
+"Review the application logs after the infrastructure upgrade",it

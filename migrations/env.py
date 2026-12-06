@@ -1,4 +1,4 @@
-"""Асинхронный запуск миграций Alembic."""
+"""Run Alembic migrations asynchronously."""
 
 import asyncio
 from logging.config import fileConfig
@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import get_settings
 from app.database import Base
-from app import models  # noqa: F401: регистрация модели в metadata
+from app import models  # noqa: F401: register the model in metadata
 
 config = context.config
 if config.config_file_name:

@@ -1,4 +1,4 @@
-"""Проверки маски, косинуса и HTTP-интерфейса без загрузки модели."""
+"""Test masking, cosine similarity, and HTTP endpoints without downloading a model."""
 
 import pytest
 import torch
@@ -27,7 +27,7 @@ def test_nlp_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(routes, "get_embedder", lambda: FakeEmbedder())
     with TestClient(app) as client:
-        assert client.post("/nlp/embeddings", json={"text": "Сәлем"}).json() == {"embedding": [1.0, 0.0]}
+        assert client.post("/nlp/embeddings", json={"text": "Hello"}).json() == {"embedding": [1.0, 0.0]}
         response = client.post("/nlp/similarity", json={"text_a": "Привет", "text_b": "Hello"})
         assert response.status_code == 200
         assert response.json()["cosine_similarity"] == pytest.approx(1.0)
@@ -65,7 +65,7 @@ def test_local_multilingual_model_when_available() -> None:
     if not (MODEL_DIR / "model.safetensors").is_file():
         pytest.skip("Download the approved model to run this integration test")
     embedder = Embedder(device=torch.device("cpu"))
-    texts = ["Сотрудник подал заявление на отпуск", "Қызметкер демалысқа өтініш берді", "An employee requested leave"]
+    texts = ["Сотрудник подал заявление на отпуск", "An employee requested leave", "Invoice"]
     tokens = embedder.tokenizer(texts, padding=True, truncation=True, max_length=128, return_tensors="pt")
     assert tokens["input_ids"].shape == tokens["attention_mask"].shape
     assert (tokens["attention_mask"] == 0).any()

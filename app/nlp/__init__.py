@@ -1,1 +1,1 @@
-"""Учебные инструменты глубокого обучения и NLP."""
+"""Educational deep learning and NLP tools."""

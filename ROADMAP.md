@@ -1,76 +1,80 @@
-# Дорожная карта Enterprise AI Platform
+# Enterprise AI Platform roadmap
 
-Проект развивается последовательно: по завершении каждого этапа фиксируем результат, объясняем изученные идеи и ждём подтверждения пользователя перед переходом дальше. Состав и границы этапов можно уточнять по мере обучения.
+Develop the project in agreed stages. After each stage, report the outcome and checks, then wait for the user's confirmation before starting another stage. Stage boundaries may be adjusted for learning.
 
-## Текущее состояние
+## Language and documentation requirements
 
-- **Подготовка документов:** выполнена — созданы `AGENTS.md` и эта дорожная карта.
-- **Этап 1:** завершён, первый коммит опубликован на GitHub.
-- **Этап 2:** реализованы и опубликованы FastAPI CRUD документов, PostgreSQL в Docker Compose, асинхронные SQLAlchemy и asyncpg, настройки и миграция Alembic.
-- **Проверка окружения:** Python 3.12.10 в `.venv`, Docker Desktop 4.101.0 и Docker Engine 29.10.1 доступны. PostgreSQL 16 запущен и прошёл healthcheck.
-- **Проверки:** миграция применена, три теста прошли на PostgreSQL без предупреждений после фиксации совместимого AnyIO. CRUD и PostgreSQL выполняют часть первоначально запланированного этапа 3, Compose для PostgreSQL — часть этапа 4. Другие задачи этих этапов остаются открытыми.
-- **Основы ML:** выполнены и опубликованы: синтетический датасет, TF-IDF, сравнение логистической регрессии и градиентного бустинга, сохранение модели, API и ноутбук. На учебной тестовой выборке результаты нельзя считать оценкой качества для реальных документов.
-- **Deep Learning и NLP:** реализованы PyTorch и Transformers, эмбеддинги, сравнение и учебный нейроклассификатор. 12 тестов прошли, реальные CPU и GPU проверены, ноутбук выполнен. Карточка модели не подтверждает поддержку казахского языка, поэтому качество для него необходимо оценить отдельно. Публикация нового этапа требует отдельного подтверждения.
+- Support English and Russian only; Kazakh support is not required. KazLLM and AlemLLM are not mandatory integrations.
+- Choose models for demonstrated English and Russian quality. Cover both languages in datasets, NLP, embeddings, RAG, and tests, including separate evaluation where practical.
+- Project source code, comments, and documentation must be in English. Communicate with the user and explain code in Russian.
+- Maintain bilingual coverage and English project text in subsequent work; evaluate future datasets and models separately in both languages.
 
-## Целевой сценарий
+## Current status
 
-Пользователь загружает документы, платформа подготавливает и индексирует их, а затем отвечает на вопросы с опорой на найденные фрагменты и ссылками на источники. Позднее агент получает ограниченный доступ к инструментам; интеграции MCP и A2A расширяют сценарий. Сначала всё работает локально и на небольших примерах.
+- **Preparation and stage 1:** completed; the initial repository setup was published.
+- **Stage 2:** document CRUD, PostgreSQL in Docker Compose, asynchronous SQLAlchemy and asyncpg, configuration, and Alembic migration were implemented and published.
+- **Environment:** Python 3.12.10 in `.venv`; Docker Desktop 4.101.0 and Docker Engine 29.10.1 were available. PostgreSQL 16 passed its healthcheck during the last database stage.
+- **Machine learning foundations:** implemented with a synthetic bilingual dataset, TF-IDF, classical model comparison, model persistence, API, and notebook. The small dataset cannot establish production quality.
+- **Deep learning and NLP:** implemented with PyTorch, Transformers, embeddings, similarity, and a neural classifier. Thirteen tests passed against the local model and PostgreSQL; models were evaluated on the same bilingual stratified test split. Documentation and comments were translated to English. The user authorized publication of this stage.
+- **Local repository policy updates:** model weights, checkpoints, caches, and large binaries must remain outside Git; pre-commit and pre-push checks are documented in `README.md`. Git LFS requires user approval.
 
-## Этапы
+## Target scenario
 
-### 1. Окружение и основа репозитория
+Users upload English or Russian documents. The platform prepares and indexes them, then answers questions using retrieved passages and source references. Later, an agent gets limited tool access; MCP and A2A integrations extend the scenario. Start locally with small examples and evaluate both languages.
 
-- Проверить Python, Git, Docker и возможности Windows/PowerShell; согласовать и выполнить необходимые шаги настройки.
-- Инициализировать репозиторий при необходимости, создать виртуальное окружение и минимальную структуру проекта, конфигурацию зависимостей, `.gitignore` и README.
-- Изучить виртуальное окружение, зависимости, Git и базовые команды запуска.
-- **Готово, когда:** проект воспроизводимо подготавливается по README, базовые проверки проходят, ограничения окружения записаны.
+## Stages
 
-### 2. Python, AsyncIO и FastAPI
+### 1. Environment and repository foundation
 
-- Создать минимальное приложение с проверкой состояния и конфигурацией; разобраться в маршрутах, схемах, зависимостях и жизненном цикле приложения.
-- Изучить асинхронность на примере I/O; добавить осмысленные тесты API с Pytest.
-- **Готово, когда:** приложение запускается локально, endpoint и тесты работают, команды описаны.
+- Check Python, Git, and Windows/PowerShell capabilities; agree on and carry out required setup.
+- Create a virtual environment, minimal project structure, dependency configuration, `.gitignore`, and README; initialize Git if needed.
+- **Done when:** the setup is reproducible from the README, basic checks pass, and environment limitations are recorded.
 
-### 3. SQL и PostgreSQL
+### 2. Python, AsyncIO, and FastAPI
 
-- Спроектировать минимальные сущности документов и их метаданных; подключить PostgreSQL, миграции и асинхронный доступ к данным.
-- Реализовать базовые операции и проверки ошибок; изучить SQL, транзакции и интеграционные тесты.
-- **Готово, когда:** миграции применяются, операции и тесты выполняются на документированном локальном окружении.
+- Build a minimal application with a health endpoint, configuration, and meaningful Pytest coverage. Study routes, schemas, dependencies, lifecycle, and asynchronous I/O.
+- **Done when:** the application starts locally, endpoints and tests work, and commands are documented.
 
-### 4. Docker и локальная инфраструктура
+### 3. SQL and PostgreSQL
 
-- Контейнеризировать приложение и организовать локальный запуск API и PostgreSQL; добавить Qdrant, когда он понадобится для следующего этапа.
-- Разобрать образы, контейнеры, сеть, тома и переменные окружения.
-- **Готово, когда:** документированный запуск и остановка сервисов проверены, данные сохраняются ожидаемым образом.
+- Design document entities and metadata; connect PostgreSQL with migrations and asynchronous data access.
+- Implement basic operations and error handling; study SQL, transactions, and integration tests.
+- **Done when:** migrations, operations, and tests work in the documented local environment.
 
-### 5. Модели, эмбеддинги и векторный поиск
+### 4. Docker and local infrastructure
 
-- На небольших примерах изучить PyTorch и Hugging Face; выбрать подходящую для доступных ресурсов модель эмбеддингов.
-- Подключить Qdrant, сохранять и находить фрагменты документов; определить ограничения по памяти и загрузке моделей.
-- **Готово, когда:** индексирование и семантический поиск воспроизводимы и проверены на примерах.
+- Containerize the application and arrange local API and PostgreSQL startup; add Qdrant when required by a later stage.
+- Study images, containers, networking, volumes, and environment variables.
+- **Done when:** documented startup and shutdown are verified and data persists as expected.
+
+### 5. Models, embeddings, and vector search
+
+- Study PyTorch and Hugging Face on small examples; select an embedding model based on English and Russian quality and available resources.
+- Connect Qdrant and index and retrieve document chunks. Record memory and model download constraints.
+- **Done when:** indexing and semantic search are reproducible and evaluated with examples in both supported languages.
 
 ### 6. RAG
 
-- Реализовать загрузку поддерживаемых документов, разбиение, индексирование, извлечение контекста и генерацию ответа с источниками.
-- Добавить набор оценочных вопросов, измеримые критерии и обработку случаев отсутствия достаточного контекста.
-- **Готово, когда:** полный сценарий работает на тестовых документах, а качество и ограничения зафиксированы.
+- Implement supported document ingestion, chunking, indexing, context retrieval, and source-backed generation for English and Russian.
+- Add evaluation questions and measurable criteria for both languages, including insufficient-context behavior.
+- **Done when:** the complete workflow works on bilingual test documents and its quality and limitations are recorded.
 
-### 7. LangChain и LangGraph
+### 7. LangChain and LangGraph
 
-- Изучить компоненты LangChain и графы LangGraph на реальном сценарии проекта; добавить ограниченные инструменты и управление состоянием агента.
-- Проверить маршрутизацию, ошибки и ограничения вызовов; объяснить выбор архитектуры.
-- **Готово, когда:** агентский сценарий воспроизводим, тестируется и документирован.
+- Study LangChain components and LangGraph graphs in a real project scenario; add constrained tools and agent state management.
+- Verify routing, errors, and invocation limits; document the architecture.
+- **Done when:** the agent workflow is reproducible, tested, and documented.
 
-### 8. MCP и A2A
+### 8. MCP and A2A
 
-- Изучить и реализовать обоснованный пример интеграции MCP для инструментов и A2A для взаимодействия агентов с учётом актуальных спецификаций.
-- Задокументировать границы доверия, конфигурацию и обработку ошибок интеграций.
-- **Готово, когда:** локальный пример взаимодействия и проверки воспроизводимы.
+- Study and implement justified examples of MCP tools and A2A agent interaction using current specifications.
+- Document trust boundaries, configuration, and integration error handling.
+- **Done when:** local interaction examples and checks are reproducible.
 
-### 9. Качество, безопасность и портфолио
+### 9. Quality, security, and portfolio
 
-- Укрепить обработку ошибок, наблюдаемость, конфигурацию и тесты; рассмотреть аутентификацию и ограничения доступа в соответствии с выбранным сценарием.
-- Подготовить CI, архитектурную схему, инструкции запуска, демонстрацию и описание решений и ограничений для GitHub.
-- **Готово, когда:** проверки проекта проходят в описанном окружении, а новый разработчик может воспроизвести демонстрацию по документации.
+- Improve error handling, observability, configuration, and tests; consider authentication and access control for the chosen scenario.
+- Prepare CI, an architecture diagram, setup instructions, a demonstration, and a GitHub description of decisions and limitations.
+- **Done when:** checks pass in the documented environment and a new developer can reproduce the demonstration.
 
-Версии моделей, библиотек и протоколов будут выбраны и зафиксированы во время соответствующих этапов. При необходимости облачные API и платные сервисы обсуждаются до использования; локальные варианты зависят от ресурсов компьютера.
+Select and pin model, library, and protocol versions at the relevant stage. Discuss cloud APIs and paid services before use; local options depend on the computer's resources.

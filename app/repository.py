@@ -1,4 +1,4 @@
-"""Операции с документами; HTTP-уровень не зависит от SQL-запросов."""
+"""Document operations independent of the HTTP layer."""
 
 from uuid import UUID
 

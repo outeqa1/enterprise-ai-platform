@@ -1,4 +1,4 @@
-"""HTTP API для эмбеддингов и семантического сравнения."""
+"""HTTP API for embeddings and semantic similarity."""
 
 from pathlib import Path
 

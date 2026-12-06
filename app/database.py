@@ -1,4 +1,4 @@
-"""Асинхронные подключения и сессии базы данных."""
+"""Asynchronous database connections and sessions."""
 
 from collections.abc import AsyncIterator
 from functools import lru_cache

@@ -1,4 +1,4 @@
-"""Обучение нейросетевого классификатора и честное сравнение на том же split."""
+"""Train a neural classifier and compare models on the same split."""
 
 import argparse
 import json
@@ -51,6 +51,10 @@ def train_and_compare_neural(data_path: Path, output_path: Path, classic_model_p
         "accuracy": float(accuracy_score(actual, predicted)), "precision_macro": float(precision),
         "recall_macro": float(recall), "f1_macro": float(f1),
     }
+    languages = np.where(test_texts.str.contains(r"[А-Яа-яЁё]", regex=True), "ru", "en")
+    for language in ("en", "ru"):
+        mask = languages == language
+        results["neural_classifier"][f"{language}_accuracy"] = float(accuracy_score(actual[mask], predicted[mask]))
     output_path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"state_dict": {k: v.cpu() for k, v in classifier.state_dict().items()},
                 "classes": encoder.classes_.tolist(), "input_size": train_vectors.shape[1]}, output_path)

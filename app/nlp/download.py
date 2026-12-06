@@ -1,4 +1,4 @@
-"""Явная загрузка только необходимых файлов согласованной модели."""
+"""Explicitly download only the required files of the approved model."""
 
 from huggingface_hub import snapshot_download
 

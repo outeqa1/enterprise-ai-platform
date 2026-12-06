@@ -1,4 +1,4 @@
-"""Проверка первого маршрута API."""
+"""Test the API health endpoint."""
 
 from fastapi.testclient import TestClient
 

@@ -1,4 +1,4 @@
-"""HTTP-маршруты для работы с документами."""
+"""HTTP routes for documents."""
 
 from typing import Annotated
 from uuid import UUID

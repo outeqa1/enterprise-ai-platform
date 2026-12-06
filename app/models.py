@@ -1,4 +1,4 @@
-"""Модели данных, сохраняемые в PostgreSQL."""
+"""Data models stored in PostgreSQL."""
 
 from datetime import datetime
 from uuid import UUID, uuid4

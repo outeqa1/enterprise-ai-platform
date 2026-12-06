@@ -1,4 +1,4 @@
-"""Настройки приложения из переменных окружения и локального файла .env."""
+"""Application settings from environment variables and the local .env file."""
 
 from functools import lru_cache
 from pathlib import Path

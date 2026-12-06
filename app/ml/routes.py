@@ -1,4 +1,4 @@
-"""HTTP-интерфейс учебного классификатора."""
+"""HTTP interface for the educational classifier."""
 
 from pathlib import Path
 

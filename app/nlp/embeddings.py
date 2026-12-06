@@ -1,4 +1,4 @@
-"""Локальная загрузка и получение мультиязычных эмбеддингов."""
+"""Load a local model and generate multilingual embeddings."""
 
 from functools import lru_cache
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""Воспроизводимое обучение и оценка учебных моделей."""
+"""Reproducible training and evaluation of educational models."""
 
 import argparse
 import json
@@ -23,9 +23,9 @@ def split_dataset(dataset_path: Path) -> tuple[pd.Series, pd.Series, pd.Series, 
     if data["label"].nunique() < 2:
         raise ValueError("Dataset must contain at least two classes")
 
-    return train_test_split(
-        data["text"], data["label"], test_size=0.25, stratify=data["label"], random_state=42
-    )
+    language = np.where(data["text"].str.contains(r"[А-Яа-яЁё]", regex=True), "ru", "en")
+    strata = data["label"] + ":" + language
+    return train_test_split(data["text"], data["label"], test_size=0.25, stratify=strata, random_state=42)
 
 
 def train_and_compare(dataset_path: Path, model_path: Path) -> dict[str, dict[str, float]]:
@@ -37,7 +37,7 @@ def train_and_compare(dataset_path: Path, model_path: Path) -> dict[str, dict[st
     results: dict[str, dict[str, float]] = {}
     models: dict[str, Pipeline] = {}
     for name, estimator in estimators.items():
-        # Векторизатор обучается внутри pipeline только на обучающей выборке.
+        # Fit the vectorizer within the pipeline on training data only.
         pipeline = Pipeline([
             ("tfidf", TfidfVectorizer(lowercase=True, strip_accents="unicode", ngram_range=(1, 2), sublinear_tf=True)),
             ("classifier", estimator),
@@ -53,9 +53,13 @@ def train_and_compare(dataset_path: Path, model_path: Path) -> dict[str, dict[st
             "recall_macro": float(recall),
             "f1_macro": float(f1),
         }
+        languages = np.where(texts_test.str.contains(r"[А-Яа-яЁё]", regex=True), "ru", "en")
+        for language in ("en", "ru"):
+            mask = languages == language
+            results[name][f"{language}_accuracy"] = float(accuracy_score(labels_test[mask], prediction[mask]))
         models[name] = pipeline
 
-    # Фиксированная базовая модель: тестовая выборка не выбирает победителя.
+    # Use a predetermined baseline; do not select a winner on the test set.
     model_path.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(models["logistic_regression"], model_path)
     return results

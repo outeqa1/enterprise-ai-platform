@@ -226,6 +226,34 @@ __marimo__/
 .env.*
 !.env.example
 
-# Locally trained machine-learning artifacts
+# Local models, checkpoints, training outputs and caches
 artifacts/
 models/
+checkpoints/
+checkpoint-*/
+runs/
+wandb/
+mlruns/
+lightning_logs/
+huggingface_cache/
+hf_cache/
+transformers_cache/
+
+# Common model and checkpoint formats (regardless of directory)
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.gguf
+*.ggml
+*.onnx
+*.h5
+*.hdf5
+*.keras
+*.tflite
+*.pkl
+*.pickle
+*.joblib
+*.npy
+*.npz

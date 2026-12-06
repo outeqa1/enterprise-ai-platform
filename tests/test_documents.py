@@ -1,4 +1,4 @@
-"""Интеграционные тесты API с реальной PostgreSQL и откатом транзакции."""
+"""API integration tests with PostgreSQL and transaction rollback."""
 
 import os
 from collections.abc import AsyncIterator

@@ -1,4 +1,4 @@
-"""Контракты запросов и ответов API документов."""
+"""Request and response schemas for document APIs."""
 
 from datetime import datetime
 from uuid import UUID

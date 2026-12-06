@@ -1,4 +1,4 @@
-"""Точка входа HTTP API."""
+"""HTTP API entry point."""
 
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
@@ -26,5 +26,5 @@ app.include_router(nlp_router)
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    """Проверить, что приложение отвечает на HTTP-запросы."""
+    """Check whether the application responds to HTTP requests."""
     return {"status": "ok"}

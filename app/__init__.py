@@ -1,1 +1,1 @@
-"""Пакет приложения Enterprise AI Platform."""
+"""Enterprise AI Platform application package."""
