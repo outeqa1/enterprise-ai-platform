@@ -11,11 +11,17 @@ from app.config import get_settings
 from app.database import Base
 from app import models  # noqa: F401: register the model in metadata
 from app.rag import models as rag_models  # noqa: F401: register RAG tables
+from app.agents import models as agent_models  # noqa: F401: register agent memory
 
 config = context.config
 if config.config_file_name:
     fileConfig(config.config_file_name)
 target_metadata = Base.metadata
+CHECKPOINT_TABLES = {"checkpoint_migrations", "checkpoint_blobs", "checkpoints", "checkpoint_writes"}
+
+
+def include_name(name, type_, parent_names):
+    return not (type_ == "table" and name in CHECKPOINT_TABLES)
 
 
 def run_migrations_offline() -> None:
@@ -25,7 +31,7 @@ def run_migrations_offline() -> None:
 
 
 def run_sync_migrations(connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+    context.configure(connection=connection, target_metadata=target_metadata, compare_type=True, include_name=include_name)
     with context.begin_transaction():
         context.run_migrations()
 

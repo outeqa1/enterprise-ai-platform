@@ -1,6 +1,6 @@
 # Enterprise AI Platform
 
-An educational backend for English and Russian documents, classification, embeddings, and a future RAG system. See [ROADMAP.md](ROADMAP.md) for the plan. This is a local learning project without authentication; do not expose it publicly.
+An educational backend for English and Russian documents, classification, embeddings, RAG, and agents. See [ROADMAP.md](ROADMAP.md) for the plan. This is a local learning project; do not expose it publicly.
 
 ## Windows setup
 
@@ -13,6 +13,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-deep.txt
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-llm.txt
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt -r requirements-agents.txt
 Copy-Item .env.example .env
 docker compose up -d --wait
 .\.venv\Scripts\python.exe -m alembic upgrade head
@@ -34,7 +35,7 @@ The first command downloads model files to ignored `models/`. The second trains 
 ## API and tests
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+.\.venv\Scripts\python.exe -m app.server
 ```
 
 Open http://127.0.0.1:8000/docs for Swagger UI. `/health` checks the application only. `/documents` provides CRUD; `/classification` uses the classical model; `/nlp/embeddings`, `/nlp/similarity`, and `/nlp/classify` use locally downloaded or trained models. Missing models return 503. Stop the server with Ctrl+C.
@@ -101,7 +102,7 @@ Call `POST /rag/documents/{id}/index` with `{"chunk_size":80,"overlap":12}`. Lla
 
 `POST /rag/search` accepts `{"query":"invoice payment","backend":"pgvector","mode":"hybrid","limit":5}`; choose `qdrant` for Qdrant dense retrieval, or select `mode` as `dense`, `bm25`, or `hybrid`. Hybrid combines dense and Unicode-token BM25L rankings through RRF. The returned RRF score is the pre-reranking score. The local BM25 path loads at most 10,000 chunks and is intended for learning, not production-scale corpora. To enable an optional cross-encoder reranker, set `RERANKER_MODEL_PATH` to an approved, locally available Hugging Face sequence-classification model with one relevance logit, then send `"rerank":true`. No model is downloaded; the interface is unit-tested with a fake reranker, but no trained reranker has been loaded or evaluated.
 
-`POST /rag/ask` accepts the same fields and calls the locally configured Qwen3. It screens common English/Russian instruction-override patterns, treats excerpts as untrusted data, exposes no tools, and requires structured claims with an exact supporting quote and valid source reference. It returns document ID, title, page when known, and verified source quotes. This is defense in depth, not a security boundary: pattern screening can miss attacks or exclude legitimate text, and an exact quote does not prove that a claim follows from it. Documents and answers require review; this unauthenticated prototype is not safe for sensitive or multi-tenant deployment.
+`POST /rag/ask` accepts the same fields and calls the locally configured Qwen3. It screens common English/Russian instruction-override patterns, treats excerpts as untrusted data, exposes no tools, and requires structured claims with an exact supporting quote and valid source reference. It returns document ID, title, page when known, and verified source quotes. Pattern screening can miss attacks or exclude legitimate text, and an exact quote does not prove that a claim follows from it. Documents and answers require review.
 
 PostgreSQL is authoritative. Indexing commits chunks there first, then reconciles Qdrant under a PostgreSQL advisory lock. Reconciliation re-upserts all active points, removes orphans, and is retried before Qdrant search or through `POST /rag/reconcile`; it is idempotent after interruption. PostgreSQL share locks prevent updates to existing documents during a reconciliation, and PostgreSQL filters stale content hashes. If Qdrant is unavailable after the PostgreSQL commit, indexing returns 503 and reconciliation must be retried. Deletion/update cleanup is eventual: stale points are removed at the next reconciliation. The two stores do not share a transaction; availability, full-rebuild cost, multi-tenant isolation and independent failure modes require further hardening for production.
 
@@ -139,6 +140,33 @@ Dense MRR@3 was 1.000 for English and 0.917 for Russian; BM25L and hybrid scored
 | [OpenSearch](https://docs.opensearch.org/latest/vector-search/ai-search/hybrid-search/index/) | Search engine supporting lexical and vector hybrid queries with score/rank fusion; potentially useful for broader search workloads, with a separate operational stack. Not integrated here. |
 
 Compare current versions, resource usage, English/Russian analyzers, retrieval metrics and operational cost on representative data before choosing a production system. No performance comparison has been measured here.
+
+## Multi-agent workflow
+
+Install the pinned agent dependencies together with the existing requirements to avoid dependency upgrades, then apply migrations:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt -r requirements-agents.txt
+.\.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+Configure `AGENT_USERS_JSON` as a JSON object mapping user IDs to unique, randomly generated bearer tokens of at least 32 ASCII characters. The default is `{}` and agent endpoints fail closed until credentials are configured. Keep this value in an ignored `.env` or process environment, never in Git; restart the server after changes. For example, create a token in a private PowerShell session with `[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))` on PowerShell 7; use a secure equivalent if your PowerShell version does not support it. Send it as `Authorization: Bearer <token>` over a protected connection. No real credentials are included in the repository.
+
+Start the server on Windows with `.\.venv\Scripts\python.exe -m app.server`; this selects the event loop required by async Psycopg before Uvicorn starts. Launching `uvicorn app.main:app` directly with the default Windows Proactor loop cannot run the PostgreSQL checkpointer. Checkpointer tables are initialized on first use. Existing memory records with no `owner_id` are preserved but inaccessible until explicitly migrated by an administrator.
+
+`POST /agents/runs` accepts `{"message":"Classify an invoice","route":"classification","require_approval":true,"memory_namespace":"work"}`. The namespace is optional. It returns a run ID and an approval request; `GET /agents/runs/{id}` retrieves the pending state, and `POST /agents/runs/{id}/resume` with `{"approved":true}` resumes it, while `false` rejects it. Set `route` to `rag`, `classification`, or `tool`, or omit it for LLM routing. The planner and reviewer also use Pydantic-validated structured LLM output, with deterministic fallbacks after two failures or timeouts. The graph has no retry loop, uses a recursion limit of 12, and returns failure states. RAG and tool calls have bounded retries and timeouts; only the read-only word-count tool is available.
+
+LangGraph checkpoints and user-owned run records are stored in PostgreSQL, so pending approvals can be recovered by a new process. A PostgreSQL advisory transaction lock rejects simultaneous resume attempts for the same run. Checkpoint deserialization rejects pickle and unapproved constructor types. `POST /agents/memories` stores explicit user-owned notes and `GET /agents/memories/{namespace}` retrieves them; up to three matching notes are passed to routing, planning and review as untrusted data. They are not a substitute for an instruction hierarchy or a verified factual source.
+
+Document CRUD, upload, indexing, retrieval and agent runs require the same bearer token. Search is restricted to the authenticated owner's documents in PostgreSQL and Qdrant; agent RAG calls inherit the authenticated owner. Existing documents without an owner are preserved but inaccessible through these endpoints until an administrator assigns ownership deliberately. The retrieval metrics endpoint accepts only supplied test values and remains public. `/chat`, classification and other stateless APIs remain unauthenticated. Static bearer tokens have no built-in rotation, expiration, rate limit, audit system, or TLS; direct PostgreSQL and Qdrant access bypasses API ownership. Checkpoints and memories are stored unencrypted. Use only on a trusted local machine; this is not a production multi-tenant security design. Reviewer output is advisory and can be wrong; fallback only checks that a result is nonempty.
+
+| Framework | Design emphasis |
+| --- | --- |
+| [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) | Explicit state graphs, checkpoints and interrupts; used here for an inspectable workflow. |
+| [CrewAI](https://docs.crewai.com/en/concepts/flows) | Crews and event-driven flows with state and orchestration; not integrated or benchmarked here. |
+| [AutoGen](https://microsoft.github.io/autogen/stable/user-guide/agentchat-user-guide/tutorial/teams.html) | Agent teams and message-based coordination with human interaction; not integrated or benchmarked here. |
+
+The two real local smoke scenarios classified an English invoice as `finance` and a Russian leave request as `hr`; this is not a representative evaluation. Automated tests cover a fresh-process checkpoint probe, owner isolation, and simultaneous resume rejection. No additional model was downloaded. The installed LangGraph checkpoint package triggers a pending-deprecation warning when it constructs its default LangChain reviver at import; this application passes a restricted custom serializer to its checkpointer. The installed LlamaIndex/Pydantic combination emits an unsupported field metadata warning; neither warning has been suppressed, and dependency upgrades require separate compatibility testing.
 
 ## Repository checks before commits and pushes
 

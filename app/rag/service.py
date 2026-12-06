@@ -65,9 +65,9 @@ def rerank_hybrid(query: str, valid: dict, dense: list[str], limit: int, mode: s
              "rrf_score": candidates.get(item)} for item in ranked[:limit]]
 
 
-async def index_document(session: AsyncSession, document_id: UUID, chunk_size: int, overlap: int) -> int:
+async def index_document(session: AsyncSession, document_id: UUID, chunk_size: int, overlap: int, owner_id: str) -> int:
     await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": SYNC_LOCK_ID})
-    document = await session.scalar(select(Document).where(Document.id == document_id).with_for_update())
+    document = await session.scalar(select(Document).where(Document.id == document_id, Document.owner_id == owner_id).with_for_update())
     if document is None:
         raise LookupError("Document not found")
     pages = list((await session.scalars(select(SourcePage).where(SourcePage.document_id == document_id).order_by(SourcePage.ordinal))).all())
@@ -108,7 +108,7 @@ async def reconcile_qdrant(session: AsyncSession) -> dict[str, int]:
     if len(rows) > MAX_CHUNKS:
         raise ValueError("The local synchronization limit is 10000 chunks")
     points = [qm.PointStruct(id=str(chunk.id), vector=[float(value) for value in chunk.embedding],
-                            payload={"document_id": str(document.id)})
+                            payload={"document_id": str(document.id), "owner_id": document.owner_id})
               for chunk, document in rows if chunk.content_hash == content_hash(document.content)]
     expected = {str(point.id) for point in points}
     client = AsyncQdrantClient(url=get_settings().qdrant_url)
@@ -132,14 +132,14 @@ async def reconcile_qdrant(session: AsyncSession) -> dict[str, int]:
         await client.close()
 
 
-async def search(session: AsyncSession, query: str, limit: int, backend: str = "pgvector", mode: str = "hybrid", rerank: bool = False) -> list[dict]:
+async def search(session: AsyncSession, query: str, limit: int, backend: str = "pgvector", mode: str = "hybrid", rerank: bool = False, *, owner_id: str) -> list[dict]:
     if backend == "qdrant":
         try:
             await reconcile_qdrant(session)
         except Exception as exc:
             raise ReconciliationError("Qdrant reconciliation failed") from exc
     vector = (await run_in_threadpool(lambda: get_embedder().encode([query]).tolist()))[0]
-    rows = (await session.execute(select(DocumentChunk, Document).join(Document).limit(MAX_CHUNKS + 1))).all()
+    rows = (await session.execute(select(DocumentChunk, Document).join(Document).where(Document.owner_id == owner_id).limit(MAX_CHUNKS + 1))).all()
     if len(rows) > MAX_CHUNKS:
         raise ValueError("The local BM25 corpus limit is 10000 chunks")
     valid = {str(chunk.id): (chunk, document) for chunk, document in rows
@@ -149,12 +149,12 @@ async def search(session: AsyncSession, query: str, limit: int, backend: str = "
     if backend == "qdrant":
         client = AsyncQdrantClient(url=get_settings().qdrant_url)
         try:
-            result = await client.query_points(COLLECTION, query=vector, limit=min(1000, len(rows)), with_payload=False)
+            result = await client.query_points(COLLECTION, query=vector, query_filter=qm.Filter(must=[qm.FieldCondition(key="owner_id", match=qm.MatchValue(value=owner_id))]), limit=min(1000, len(rows)), with_payload=False)
         finally:
             await client.close()
         dense = [str(point.id) for point in result.points if str(point.id) in valid]
     elif backend == "pgvector":
-        ordered = (await session.scalars(select(DocumentChunk.id).order_by(DocumentChunk.embedding.cosine_distance(vector)).limit(MAX_CHUNKS))).all()
+        ordered = (await session.scalars(select(DocumentChunk.id).join(Document).where(Document.owner_id == owner_id).order_by(DocumentChunk.embedding.cosine_distance(vector)).limit(MAX_CHUNKS))).all()
         dense = [str(item) for item in ordered if str(item) in valid]
     else:
         raise ValueError("Unknown dense backend")

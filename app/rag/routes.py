@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.agents.auth import authenticate
 from app.database import get_session
 from app.models import Document
 from app.rag.ingestion import extract_pages
@@ -23,6 +24,7 @@ from app.rag.service import ReconciliationError, index_document, reconcile_qdran
 
 router = APIRouter(prefix="/rag", tags=["rag"])
 Session = Annotated[AsyncSession, Depends(get_session)]
+Owner = Annotated[str, Depends(authenticate)]
 MAX_UPLOAD = 5 * 1024 * 1024
 
 
@@ -60,7 +62,7 @@ class EvaluationRequest(BaseModel):
 
 
 @router.post("/documents", status_code=201)
-async def upload_document(session: Session, file: UploadFile = File(...)) -> dict:
+async def upload_document(session: Session, owner: Owner, file: UploadFile = File(...)) -> dict:
     filename = Path((file.filename or "").replace("\\", "/")).name
     if not filename:
         raise HTTPException(status_code=400, detail="A filename is required")
@@ -71,7 +73,7 @@ async def upload_document(session: Session, file: UploadFile = File(...)) -> dic
         pages = await run_in_threadpool(extract_pages, filename, data)
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Could not extract a supported document") from exc
-    document = Document(title=filename[:255], source=filename[:2048], content="\n\n".join(page.text for page in pages))
+    document = Document(title=filename[:255], source=filename[:2048], content="\n\n".join(page.text for page in pages), owner_id=owner)
     session.add(document)
     await session.flush()
     session.add_all([SourcePage(document_id=document.id, ordinal=i, page_number=page.number, text=page.text)
@@ -81,9 +83,9 @@ async def upload_document(session: Session, file: UploadFile = File(...)) -> dic
 
 
 @router.post("/documents/{document_id}/index")
-async def index(document_id: UUID, body: IndexRequest, session: Session) -> dict:
+async def index(document_id: UUID, body: IndexRequest, session: Session, owner: Owner) -> dict:
     try:
-        count = await index_document(session, document_id, body.chunk_size, body.overlap)
+        count = await index_document(session, document_id, body.chunk_size, body.overlap, owner)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail="Document not found") from exc
     except ValueError as exc:
@@ -94,9 +96,9 @@ async def index(document_id: UUID, body: IndexRequest, session: Session) -> dict
 
 
 @router.post("/search")
-async def search_documents(body: SearchRequest, session: Session) -> dict:
+async def search_documents(body: SearchRequest, session: Session, owner: Owner) -> dict:
     try:
-        return {"results": await search(session, body.query, body.limit, body.backend, body.mode, body.rerank)}
+        return {"results": await search(session, body.query, body.limit, body.backend, body.mode, body.rerank, owner_id=owner)}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ReconciliationError as exc:
@@ -104,8 +106,9 @@ async def search_documents(body: SearchRequest, session: Session) -> dict:
 
 
 @router.post("/reconcile")
-async def reconcile(session: Session) -> dict[str, int]:
-    return await reconcile_qdrant(session)
+async def reconcile(session: Session, owner: Owner) -> dict[str, str]:
+    await reconcile_qdrant(session)
+    return {"status": "completed"}
 
 
 @router.post("/evaluate")
@@ -114,8 +117,8 @@ async def evaluate(body: EvaluationRequest) -> dict[str, float]:
 
 
 @router.post("/ask")
-async def ask(body: QuestionRequest, session: Session) -> dict:
-    results = filter_injection(await search(session, body.query, body.limit, body.backend, body.mode, body.rerank))
+async def ask(body: QuestionRequest, session: Session, owner: Owner) -> dict:
+    results = filter_injection(await search(session, body.query, body.limit, body.backend, body.mode, body.rerank, owner_id=owner))
     if not results:
         return {"answer": "Insufficient context to answer.", "sources": []}
     settings = get_settings()

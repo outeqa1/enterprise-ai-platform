@@ -21,6 +21,7 @@ async def main() -> None:
     settings = get_settings()
     engine = create_async_engine(settings.database_url)
     collection = f"rag_eval_{uuid4().hex}"
+    owner = f"eval_{uuid4().hex}"
     old_collection = service.COLLECTION
     service.COLLECTION = collection
     qdrant = AsyncQdrantClient(url=settings.qdrant_url)
@@ -33,16 +34,16 @@ async def main() -> None:
                         raise RuntimeError("Use an isolated empty test database for evaluation")
                     ids = {}
                     for item in data["documents"]:
-                        document = Document(title=item["id"], content=item["text"], source="synthetic evaluation")
+                        document = Document(title=item["id"], content=item["text"], source="synthetic evaluation", owner_id=owner)
                         session.add(document)
                         await session.flush()
                         ids[item["id"]] = str(document.id)
-                        await service.index_document(session, document.id, 64, 8)
+                        await service.index_document(session, document.id, 64, 8, owner)
                     reports = {}
                     for mode in ("dense", "bm25", "hybrid"):
                         cases = {"all": [], "en": [], "ru": []}
                         for query in data["queries"]:
-                            results = await service.search(session, query["query"], 3, mode=mode)
+                            results = await service.search(session, query["query"], 3, mode=mode, owner_id=owner)
                             ranked = [item["document_id"] for item in results]
                             relevant = {ids[item] for item in query["relevant"]}
                             cases["all"].append((ranked, relevant))

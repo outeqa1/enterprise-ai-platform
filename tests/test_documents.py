@@ -9,6 +9,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.database import get_session
+from app.agents.auth import authenticate
 from app.main import app
 
 
@@ -31,11 +32,13 @@ async def client() -> AsyncIterator[AsyncClient]:
                 yield session
 
         app.dependency_overrides[get_session] = session_override
+        app.dependency_overrides[authenticate] = lambda: "test_owner"
         try:
             async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as test_client:
                 yield test_client
         finally:
             app.dependency_overrides.pop(get_session, None)
+            app.dependency_overrides.pop(authenticate, None)
             await transaction.rollback()
     await engine.dispose()
 

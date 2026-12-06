@@ -11,6 +11,7 @@ from app.ml.routes import router as classification_router
 from app.nlp.routes import router as nlp_router
 from app.llm.routes import router as chat_router
 from app.rag.routes import router as rag_router
+from app.agents.routes import router as agents_router
 
 
 @asynccontextmanager
@@ -26,6 +27,7 @@ app.include_router(classification_router)
 app.include_router(nlp_router)
 app.include_router(chat_router)
 app.include_router(rag_router)
+app.include_router(agents_router)
 
 
 @app.get("/health")
