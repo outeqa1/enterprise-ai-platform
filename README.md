@@ -12,6 +12,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
 .\.venv\Scripts\python.exe -m pip install -r requirements-deep.txt
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-llm.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt
 Copy-Item .env.example .env
 docker compose up -d --wait
 .\.venv\Scripts\python.exe -m alembic upgrade head
@@ -89,6 +90,43 @@ The sizes below are approximate Ollama model download sizes, not peak VRAM requi
 | [gpt-oss 20B](https://ollama.com/library/gpt-oss:20b) | 14 GB | Apache 2.0; model documentation describes at least 16 GB system memory. It does not fit fully in 8 GB VRAM, and this computer's roughly 15.3 GiB RAM makes it a poor starting choice. Russian quality requires evaluation. |
 
 Sources for the integration: [Ollama chat API](https://docs.ollama.com/api/chat), [structured outputs](https://docs.ollama.com/capabilities/structured-outputs), [tool calling](https://docs.ollama.com/capabilities/tool-calling), and [LangChain ChatOllama](https://docs.langchain.com/oss/python/integrations/chat/ollama).
+
+## Local RAG prototype
+
+Compose uses PostgreSQL 16 with pgvector and a separate Qdrant container. The existing `postgres_data` volume is retained when the service image changes; back up valuable data before infrastructure changes. `docker compose up -d` may recreate the PostgreSQL container but does not remove its named volume. `alembic upgrade head` installs the pgvector extension and creates the page and chunk tables. Qdrant is bound to `127.0.0.1:6333` with a separate persistent volume. Do not use `docker compose down -v` unless you intend to delete the data.
+
+Upload a UTF-8 TXT or Markdown file, a text-based PDF, or a DOCX file through `POST /rag/documents` as multipart field `file` (maximum 5 MiB). Extraction retains the filename and, for PDFs, the original page number; DOCX, TXT and Markdown do not provide reliable page numbers. Scanned PDFs require OCR, which is not included. DOCX extraction currently covers paragraphs, not tables, headers, or embedded media.
+
+Call `POST /rag/documents/{id}/index` with `{"chunk_size":80,"overlap":12}`. LlamaIndex `SentenceSplitter` runs asynchronously in a worker thread, preserving PDF page boundaries. Chunk size is 32–100 splitter tokens and overlap must be smaller; the application rejects chunks exceeding the existing embedding model's 128-token limit instead of silently truncating them. Indexing awaits completion and is not a durable background job. It writes embeddings to pgvector and Qdrant, using the existing local MiniLM model without downloading other models. Uploaded content changes invalidate old chunks until reindexing.
+
+`POST /rag/search` accepts `{"query":"invoice payment","backend":"pgvector","limit":5}`; choose `qdrant` as the backend to retrieve dense candidates from Qdrant. Both paths combine dense results with an in-process Unicode-token BM25L ranking using reciprocal rank fusion, followed by a lightweight query-term-overlap reranker. This reranker is a lexical heuristic, not a cross-encoder. The local BM25 path loads at most 10,000 chunks and is intended for learning, not production-scale corpora. The returned RRF score is the pre-reranking score.
+
+`POST /rag/ask` accepts the same fields and calls the locally configured Qwen3. It returns references with document ID, title and page when known. The system prompt labels excerpts as untrusted data, does not expose tools to the model, and validates citation numbers; this reduces but cannot eliminate prompt injection, hallucinations, or unsupported claims. A valid citation number does not prove that the source supports the answer. Documents and answers must be reviewed; this unauthenticated local prototype is not safe for sensitive or multi-tenant deployment.
+
+PostgreSQL is authoritative for active chunks: search ignores Qdrant points missing from PostgreSQL or whose document content changed. Updates across PostgreSQL and Qdrant are not atomic; a failed or interrupted indexing operation can leave orphan Qdrant points, and deletion or a failed cleanup can leave stale points. Reindex and reconcile stores before relying on production data; stale candidates can reduce Qdrant recall. Concurrent collection creation and recovery need further hardening.
+
+`app/rag/metrics.py` implements binary-relevance precision@K, recall@K, per-query reciprocal rank, and nDCG@K, plus averaging across queries (MRR). `POST /rag/evaluate` accepts `{"k":2,"cases":[{"retrieved":["a","b"],"relevant":["b"]}]}` using manually judged IDs. These calculations are tested with synthetic examples; no benchmark quality claim is made. To run the local integration checks after migrations and model setup:
+
+```powershell
+$env:TEST_DATABASE_URL = (Get-Content .env | Where-Object { $_ -like 'DATABASE_URL=*' }) -replace '^DATABASE_URL=', ''
+$env:TEST_RAG_INTEGRATION = '1'
+$env:TEST_RAG_LLM = '1'
+.\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider
+Remove-Item Env:TEST_DATABASE_URL, Env:TEST_RAG_INTEGRATION, Env:TEST_RAG_LLM
+```
+
+These flags exercise local PostgreSQL, Qdrant, the existing embedding model, and Qwen3. Without the integration flag, RAG service tests are skipped. Tests use database rollback and delete their Qdrant points. The last full run passed 25 tests with one `UnsupportedFieldAttributeWarning` from the installed Pydantic/LlamaIndex dependency combination. One adversarial document example was checked; this is not a comprehensive prompt-injection evaluation.
+
+### Vector and search infrastructure comparison
+
+| System | Capabilities and trade-offs |
+| --- | --- |
+| [Qdrant](https://qdrant.tech/documentation/search/hybrid-queries/) | Purpose-built vector search with filtering and hybrid query facilities. This prototype uses Qdrant only for dense retrieval; BM25, RRF and reranking run in Python. |
+| [pgvector](https://github.com/pgvector/pgvector) | PostgreSQL extension with exact vector search and optional HNSW/IVFFlat indexes; integrates naturally with relational transactions. This prototype uses exact search and application-side BM25. |
+| [Milvus](https://milvus.io/docs/full-text-search.md) | Dedicated vector database with dense and sparse retrieval and BM25 facilities; a separate deployment and operational stack. Not integrated here. |
+| [OpenSearch](https://docs.opensearch.org/latest/vector-search/ai-search/hybrid-search/index/) | Search engine supporting lexical and vector hybrid queries with score/rank fusion; potentially useful for broader search workloads, with a separate operational stack. Not integrated here. |
+
+Compare current versions, resource usage, English/Russian analyzers, retrieval metrics and operational cost on representative data before choosing a production system. No performance comparison has been measured here.
 
 ## Repository checks before commits and pushes
 

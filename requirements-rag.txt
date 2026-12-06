@@ -1,0 +1,7 @@
+pgvector==0.4.1
+qdrant-client==1.14.3
+llama-index-core==0.12.44
+pypdf==5.6.0
+python-docx==1.1.2
+python-multipart==0.0.20
+rank-bm25==0.2.2

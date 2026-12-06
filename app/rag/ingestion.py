@@ -1,0 +1,39 @@
+"""Extract text from supported in-memory files and split it with LlamaIndex."""
+
+from dataclasses import dataclass
+from io import BytesIO
+from pathlib import Path
+
+from docx import Document as DocxDocument
+from llama_index.core.node_parser import SentenceSplitter
+from pypdf import PdfReader
+
+
+@dataclass(frozen=True)
+class Page:
+    text: str
+    number: int | None
+
+
+def extract_pages(filename: str, data: bytes) -> list[Page]:
+    extension = Path(filename).suffix.lower()
+    if extension in {".txt", ".md"}:
+        pages = [Page(data.decode("utf-8-sig"), None)]
+    elif extension == ".pdf":
+        pages = [Page(page.extract_text() or "", number) for number, page in enumerate(PdfReader(BytesIO(data)).pages, 1)]
+    elif extension == ".docx":
+        document = DocxDocument(BytesIO(data))
+        pages = [Page("\n".join(p.text for p in document.paragraphs), None)]
+    else:
+        raise ValueError("Unsupported file type")
+    pages = [Page(page.text.strip(), page.number) for page in pages if page.text.strip()]
+    if not pages:
+        raise ValueError("No extractable text")
+    return pages
+
+
+def split_pages(pages: list[Page], chunk_size: int, overlap: int) -> list[Page]:
+    if not 0 <= overlap < chunk_size:
+        raise ValueError("Overlap must be smaller than chunk size")
+    splitter = SentenceSplitter(chunk_size=chunk_size, chunk_overlap=overlap)
+    return [Page(chunk, page.number) for page in pages for chunk in splitter.split_text(page.text) if chunk.strip()]

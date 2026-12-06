@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.config import get_settings
 from app.database import Base
 from app import models  # noqa: F401: register the model in metadata
+from app.rag import models as rag_models  # noqa: F401: register RAG tables
 
 config = context.config
 if config.config_file_name:
