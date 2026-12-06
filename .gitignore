@@ -228,3 +228,4 @@ __marimo__/
 
 # Locally trained machine-learning artifacts
 artifacts/
+models/

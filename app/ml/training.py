@@ -15,7 +15,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 
 
-def train_and_compare(dataset_path: Path, model_path: Path) -> dict[str, dict[str, float]]:
+def split_dataset(dataset_path: Path) -> tuple[pd.Series, pd.Series, pd.Series, pd.Series]:
     data = pd.read_csv(dataset_path).dropna(subset=["text", "label"])
     data["text"] = data["text"].astype(str).str.strip()
     data["label"] = data["label"].astype(str).str.strip()
@@ -23,9 +23,13 @@ def train_and_compare(dataset_path: Path, model_path: Path) -> dict[str, dict[st
     if data["label"].nunique() < 2:
         raise ValueError("Dataset must contain at least two classes")
 
-    texts_train, texts_test, labels_train, labels_test = train_test_split(
+    return train_test_split(
         data["text"], data["label"], test_size=0.25, stratify=data["label"], random_state=42
     )
+
+
+def train_and_compare(dataset_path: Path, model_path: Path) -> dict[str, dict[str, float]]:
+    texts_train, texts_test, labels_train, labels_test = split_dataset(dataset_path)
     estimators = {
         "logistic_regression": LogisticRegression(max_iter=1000, random_state=42),
         "gradient_boosting": GradientBoostingClassifier(random_state=42),
