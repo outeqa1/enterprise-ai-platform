@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen3:4b"
     qdrant_url: str = "http://127.0.0.1:6333"
+    reranker_model_path: str = ""
 
 
 @lru_cache

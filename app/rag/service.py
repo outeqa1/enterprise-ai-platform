@@ -8,7 +8,7 @@ import numpy as np
 from fastapi.concurrency import run_in_threadpool
 from qdrant_client import AsyncQdrantClient, models as qm
 from rank_bm25 import BM25L
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -16,9 +16,15 @@ from app.models import Document
 from app.nlp.embeddings import get_embedder
 from app.rag.ingestion import Page, split_pages
 from app.rag.models import DocumentChunk, SourcePage
+from app.rag.rerank import get_reranker
 
 COLLECTION = "document_chunks_v1"
 MAX_CHUNKS = 10000
+SYNC_LOCK_ID = 73142917
+
+
+class ReconciliationError(Exception):
+    """PostgreSQL is authoritative, but Qdrant could not be reconciled."""
 
 
 def content_hash(text: str) -> str:
@@ -40,21 +46,27 @@ def reciprocal_rank_fusion(rankings: list[list[str]], k: int = 60) -> dict[str, 
     return scores
 
 
-def rerank_hybrid(query: str, valid: dict, dense: list[str], limit: int) -> list[dict]:
+def rerank_hybrid(query: str, valid: dict, dense: list[str], limit: int, mode: str = "hybrid", rerank: bool = False) -> list[dict]:
     ids = list(valid)
     corpus = [tokenize(valid[item][0].text) or ["__empty__"] for item in ids]
     scores = BM25L(corpus).get_scores(tokenize(query))
     sparse = [ids[i] for i in np.argsort(-scores) if scores[i] > 0]
-    candidates = reciprocal_rank_fusion([dense[:100], sparse[:100]])
-    qtokens = set(tokenize(query))
-    # Lightweight reranking uses query-token overlap; it does not require another model download.
-    ranked = sorted(candidates, key=lambda item: (len(qtokens & set(tokenize(valid[item][0].text))) / max(len(qtokens), 1), candidates[item]), reverse=True)
+    candidates = reciprocal_rank_fusion([dense[:100], sparse[:100]]) if mode == "hybrid" else {}
+    ranked = (sorted(candidates, key=lambda item: candidates[item], reverse=True) if mode == "hybrid"
+              else dense[:100] if mode == "dense" else sparse[:100])
+    if rerank and ranked:
+        model_path = get_settings().reranker_model_path
+        if not model_path:
+            raise ValueError("Set RERANKER_MODEL_PATH to an approved local cross-encoder")
+        reranker_scores = get_reranker(model_path).scores(query, [valid[item][0].text for item in ranked])
+        ranked = [item for _, item in sorted(zip(reranker_scores, ranked), reverse=True)]
     return [{"chunk_id": item, "document_id": str(valid[item][1].id), "title": valid[item][1].title,
              "page": valid[item][0].page_number, "text": valid[item][0].text,
-             "rrf_score": candidates[item]} for item in ranked[:limit]]
+             "rrf_score": candidates.get(item)} for item in ranked[:limit]]
 
 
 async def index_document(session: AsyncSession, document_id: UUID, chunk_size: int, overlap: int) -> int:
+    await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": SYNC_LOCK_ID})
     document = await session.scalar(select(Document).where(Document.id == document_id).with_for_update())
     if document is None:
         raise LookupError("Document not found")
@@ -74,26 +86,58 @@ async def index_document(session: AsyncSession, document_id: UUID, chunk_size: i
     vectors = await run_in_threadpool(lambda: get_embedder().encode([chunk.text for chunk in chunks]).tolist())
     digest = content_hash(document.content)
     ids = [uuid4() for _ in chunks]
-    old_ids = list((await session.scalars(select(DocumentChunk.id).where(DocumentChunk.document_id == document_id))).all())
+    await session.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document_id))
+    session.add_all([DocumentChunk(id=point_id, document_id=document_id, page_number=chunk.number,
+                     text=chunk.text, content_hash=digest, embedding=vector)
+                     for point_id, chunk, vector in zip(ids, chunks, vectors)])
+    await session.commit()
+    # The committed PostgreSQL state is authoritative; failed sync can be retried.
+    try:
+        await reconcile_qdrant(session)
+    except Exception as exc:
+        raise ReconciliationError("Index committed to PostgreSQL; retry Qdrant reconciliation") from exc
+    return len(chunks)
+
+
+async def reconcile_qdrant(session: AsyncSession) -> dict[str, int]:
+    """Rebuild missing and stale Qdrant points from PostgreSQL, serialized across workers."""
+    await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": SYNC_LOCK_ID})
+    # Hold share locks until the transaction ends so CRUD cannot change the snapshot mid-sync.
+    await session.execute(select(Document.id).with_for_update(read=True))
+    rows = (await session.execute(select(DocumentChunk, Document).join(Document).limit(MAX_CHUNKS + 1))).all()
+    if len(rows) > MAX_CHUNKS:
+        raise ValueError("The local synchronization limit is 10000 chunks")
+    points = [qm.PointStruct(id=str(chunk.id), vector=[float(value) for value in chunk.embedding],
+                            payload={"document_id": str(document.id)})
+              for chunk, document in rows if chunk.content_hash == content_hash(document.content)]
+    expected = {str(point.id) for point in points}
     client = AsyncQdrantClient(url=get_settings().qdrant_url)
     try:
         if not await client.collection_exists(COLLECTION):
             await client.create_collection(COLLECTION, vectors_config=qm.VectorParams(size=384, distance=qm.Distance.COSINE))
-        await client.upsert(COLLECTION, points=[qm.PointStruct(id=str(point_id), vector=vector,
-                            payload={"document_id": str(document_id)}) for point_id, vector in zip(ids, vectors)], wait=True)
-        await session.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document_id))
-        session.add_all([DocumentChunk(id=point_id, document_id=document_id, page_number=chunk.number,
-                         text=chunk.text, content_hash=digest, embedding=vector)
-                         for point_id, chunk, vector in zip(ids, chunks, vectors)])
-        await session.commit()
-        if old_ids:
-            await client.delete(COLLECTION, points_selector=qm.PointIdsList(points=[str(item) for item in old_ids]), wait=True)
+        for start in range(0, len(points), 128):
+            await client.upsert(COLLECTION, points=points[start:start + 128], wait=True)
+        present: set[str] = set()
+        offset = None
+        while True:
+            page, offset = await client.scroll(COLLECTION, limit=256, offset=offset, with_payload=False, with_vectors=False)
+            present.update(str(point.id) for point in page)
+            if offset is None:
+                break
+        stale = list(present - expected)
+        for start in range(0, len(stale), 128):
+            await client.delete(COLLECTION, points_selector=qm.PointIdsList(points=stale[start:start + 128]), wait=True)
+        return {"active": len(expected), "removed": len(stale)}
     finally:
         await client.close()
-    return len(chunks)
 
 
-async def search(session: AsyncSession, query: str, limit: int, backend: str = "pgvector") -> list[dict]:
+async def search(session: AsyncSession, query: str, limit: int, backend: str = "pgvector", mode: str = "hybrid", rerank: bool = False) -> list[dict]:
+    if backend == "qdrant":
+        try:
+            await reconcile_qdrant(session)
+        except Exception as exc:
+            raise ReconciliationError("Qdrant reconciliation failed") from exc
     vector = (await run_in_threadpool(lambda: get_embedder().encode([query]).tolist()))[0]
     rows = (await session.execute(select(DocumentChunk, Document).join(Document).limit(MAX_CHUNKS + 1))).all()
     if len(rows) > MAX_CHUNKS:
@@ -115,4 +159,4 @@ async def search(session: AsyncSession, query: str, limit: int, backend: str = "
     else:
         raise ValueError("Unknown dense backend")
 
-    return await run_in_threadpool(rerank_hybrid, query, valid, dense, limit)
+    return await run_in_threadpool(rerank_hybrid, query, valid, dense, limit, mode, rerank)

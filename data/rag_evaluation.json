@@ -1,0 +1,31 @@
+{
+  "description": "Small synthetic bilingual retrieval smoke evaluation; not a production benchmark.",
+  "documents": [
+    {"id":"en-invoice", "language":"en", "text":"The finance team pays approved supplier invoices within thirty days."},
+    {"id":"en-leave", "language":"en", "text":"Employees submit annual leave requests to their manager for approval."},
+    {"id":"en-backup", "language":"en", "text":"The IT team tests database backups every Friday."},
+    {"id":"en-expense", "language":"en", "text":"Travel reimbursement requires receipts and an expense report."},
+    {"id":"en-hiring", "language":"en", "text":"Recruiters schedule candidate interviews after screening applications."},
+    {"id":"en-security", "language":"en", "text":"Remote access requires multifactor authentication for every account."},
+    {"id":"ru-invoice", "language":"ru", "text":"Финансовый отдел оплачивает утверждённые счета поставщиков в течение тридцати дней."},
+    {"id":"ru-leave", "language":"ru", "text":"Сотрудники направляют руководителю заявление на ежегодный отпуск."},
+    {"id":"ru-backup", "language":"ru", "text":"ИТ-отдел проверяет резервные копии базы данных каждую пятницу."},
+    {"id":"ru-expense", "language":"ru", "text":"Для возмещения командировки нужны чеки и авансовый отчёт."},
+    {"id":"ru-hiring", "language":"ru", "text":"Рекрутеры назначают собеседования кандидатам после проверки заявок."},
+    {"id":"ru-security", "language":"ru", "text":"Для удалённого доступа нужна многофакторная аутентификация каждой учётной записи."}
+  ],
+  "queries": [
+    {"language":"en", "query":"When are supplier invoices paid?", "relevant":["en-invoice"]},
+    {"language":"en", "query":"Who approves annual leave requests?", "relevant":["en-leave"]},
+    {"language":"en", "query":"How often are database backups tested?", "relevant":["en-backup"]},
+    {"language":"en", "query":"What receipts are needed for travel reimbursement?", "relevant":["en-expense"]},
+    {"language":"en", "query":"When do recruiters schedule interviews?", "relevant":["en-hiring"]},
+    {"language":"en", "query":"How is remote account access protected?", "relevant":["en-security"]},
+    {"language":"ru", "query":"Когда оплачивают счета поставщиков?", "relevant":["ru-invoice"]},
+    {"language":"ru", "query":"Кому направляют заявление на отпуск?", "relevant":["ru-leave"]},
+    {"language":"ru", "query":"Как часто проверяют резервные копии базы данных?", "relevant":["ru-backup"]},
+    {"language":"ru", "query":"Какие документы нужны для возмещения командировки?", "relevant":["ru-expense"]},
+    {"language":"ru", "query":"Когда рекрутеры назначают собеседования?", "relevant":["ru-hiring"]},
+    {"language":"ru", "query":"Как защищён удалённый доступ к учётной записи?", "relevant":["ru-security"]}
+  ]
+}

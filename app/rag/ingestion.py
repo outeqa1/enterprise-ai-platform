@@ -5,6 +5,8 @@ from io import BytesIO
 from pathlib import Path
 
 from docx import Document as DocxDocument
+from docx.table import Table
+from docx.text.paragraph import Paragraph
 from llama_index.core.node_parser import SentenceSplitter
 from pypdf import PdfReader
 
@@ -23,7 +25,13 @@ def extract_pages(filename: str, data: bytes) -> list[Page]:
         pages = [Page(page.extract_text() or "", number) for number, page in enumerate(PdfReader(BytesIO(data)).pages, 1)]
     elif extension == ".docx":
         document = DocxDocument(BytesIO(data))
-        pages = [Page("\n".join(p.text for p in document.paragraphs), None)]
+        parts = []
+        for block in document.iter_inner_content():
+            if isinstance(block, Paragraph):
+                parts.append(block.text)
+            elif isinstance(block, Table):
+                parts.extend(" | ".join(cell.text for cell in row.cells) for row in block.rows)
+        pages = [Page("\n".join(parts), None)]
     else:
         raise ValueError("Unsupported file type")
     pages = [Page(page.text.strip(), page.number) for page in pages if page.text.strip()]
