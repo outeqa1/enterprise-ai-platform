@@ -13,7 +13,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-deep.txt
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-llm.txt
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt -r requirements-agents.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt -r requirements-agents.txt -r requirements-protocols.txt
 Copy-Item .env.example .env
 docker compose up -d --wait
 .\.venv\Scripts\python.exe -m alembic upgrade head
@@ -141,12 +141,41 @@ Dense MRR@3 was 1.000 for English and 0.917 for Russian; BM25L and hybrid scored
 
 Compare current versions, resource usage, English/Russian analyzers, retrieval metrics and operational cost on representative data before choosing a production system. No performance comparison has been measured here.
 
+## MCP and A2A local demonstration
+
+Install protocol SDKs together with all existing requirement files to preserve the FastAPI and Starlette constraints:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt -r requirements-agents.txt -r requirements-protocols.txt
+.\.venv\Scripts\python.exe -m pytest tests/test_protocols.py -q
+```
+
+The local MCP client launches a fixed stdio server subprocess, discovers its capabilities and only permits the read-only `count_words` tool. The server also publishes the `policy://tools` resource and `count_instruction` prompt. Input is capped at 2,000 characters. LangGraph's `tool` route counts the words in the entire submitted message; it does not extract a quoted passage. On Windows the MCP subprocess uses a separate Proactor event loop because the PostgreSQL checkpointer needs a Selector loop. This transport assumes trusted local processes.
+
+An independent A2A coordinator uses the official SDK to discover the authenticated worker's Agent Card, submit a task and obtain its result. The worker calls MCP, publishes submitted, working, completed or failed task states, and scopes tasks to the authenticated user. Start the worker in a separate PowerShell terminal after configuring `AGENT_USERS_JSON` as described below:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.protocols.a2a_server:app --host 127.0.0.1 --port 41241
+```
+
+In another private PowerShell terminal set `A2A_USER_TOKEN` to the configured user's bearer token, then run either example. Do not paste credentials into project files or commit them.
+
+```powershell
+$env:A2A_USER_TOKEN = '<your local bearer token>'
+.\.venv\Scripts\python.exe -m scripts.delegate_a2a "A local document"
+.\.venv\Scripts\python.exe -m scripts.delegate_a2a "Локальный учебный документ"
+```
+
+The coordinator accepts only the fixed loopback worker URL and rejects other advertised interfaces. Card discovery has a bounded retry; submitted tasks are not retried because their outcome might be unknown. MCP calls have bounded timeouts and retries. Logs contain task identifiers and error types, not input text or credentials; avoid enabling third-party debug logs for sensitive inputs. Worker task data is in memory and is lost on restart; task cancellation is not supported. Authentication uses the same static bearer-token configuration as `/agents`; there is no TLS, token rotation, rate limiting or production security guarantee. Do not expose the worker to a network.
+
+Run `.\.venv\Scripts\python.exe -m scripts.smoke_protocols` from the project root to start a temporary worker with ephemeral credentials and check English and Russian A2A/MCP and LangGraph examples against the already installed Qwen3 model. The worker process is stopped afterward. This small example demonstrates interoperability, not language-quality evaluation. The A2A SDK currently emits a legacy tracing deprecation warning; it does not affect this local demonstration.
+
 ## Multi-agent workflow
 
 Install the pinned agent dependencies together with the existing requirements to avoid dependency upgrades, then apply migrations:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt -r requirements-agents.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt -r requirements-agents.txt -r requirements-protocols.txt
 .\.venv\Scripts\python.exe -m alembic upgrade head
 ```
 
