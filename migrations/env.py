@@ -5,6 +5,7 @@ from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import pool
+from sqlalchemy import MetaData
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import get_settings
@@ -12,11 +13,14 @@ from app.database import Base
 from app import models  # noqa: F401: register the model in metadata
 from app.rag import models as rag_models  # noqa: F401: register RAG tables
 from app.agents import models as agent_models  # noqa: F401: register agent memory
+from a2a.server.models import TaskModel
 
 config = context.config
 if config.config_file_name:
     fileConfig(config.config_file_name)
-target_metadata = Base.metadata
+protocol_metadata = MetaData()
+TaskModel.__table__.to_metadata(protocol_metadata)
+target_metadata = [Base.metadata, protocol_metadata]
 CHECKPOINT_TABLES = {"checkpoint_migrations", "checkpoint_blobs", "checkpoints", "checkpoint_writes"}
 
 

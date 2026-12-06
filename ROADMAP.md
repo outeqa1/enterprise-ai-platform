@@ -20,7 +20,8 @@ Develop the project in agreed stages. After each stage, report the outcome and c
 - **Local LLM integration:** implemented and tested locally with Ollama 0.40.21 and the user-approved Qwen3 4B. English and Russian answers, Pydantic structured output, a restricted tool call, and SSE streaming were verified. All 18 automated tests passed; chat unit tests use a fake provider. Warm-model timing and system-wide RAM/VRAM observations are documented in `README.md`; broader bilingual quality and robustness remain unevaluated. Publication requires user approval.
 - **RAG prototype:** PostgreSQL-authoritative reconciliation, exact-quote checks, basic bilingual injection screening, optional local cross-encoder interface, DOCX tables, and a small bilingual retrieval evaluation were added. Dense, BM25L and hybrid results are recorded in the README. Tests cover a simulated Qdrant failure and repair; no cross-encoder weights were downloaded. Cross-store operations remain eventually consistent and prompt-injection screening cannot guarantee safety. Representative bilingual evaluation and production hardening remain open.
 - **Multi-agent stage:** PostgreSQL checkpoints, user-owned runs, memories and documents, context integration, structured LLM routing/planning/review with rule-based fallback, and advisory-lock protection for simultaneous resume are implemented. Two real Qwen3 classification scenarios completed in English and Russian; integration checks exercise fresh-process checkpoint recovery and concurrent resume. Stateless APIs remain unauthenticated; production-wide security, token lifecycle, stronger review and broader bilingual evaluation remain open. Dependency warnings are documented in the README.
-- **MCP/A2A local stage:** Official SDKs provide MCP tool/resource/prompt discovery and a restricted tool integrated with LangGraph, plus authenticated A2A Agent Card discovery, user-scoped task execution and status/result retrieval between local coordinator and worker processes. English and Russian word-count examples were exercised through A2A/MCP and LangGraph with Qwen3. The worker uses ephemeral in-memory task storage, cancellation is unsupported, and the local bearer-token design is not production security. This stage has not been published.
+- **MCP/A2A stage:** Official SDKs provide MCP tool/resource/prompt discovery and a restricted tool integrated with LangGraph, plus authenticated A2A Agent Card discovery, user-scoped task execution and status/result retrieval between local coordinator and worker processes. English and Russian word-count examples were exercised through A2A/MCP and LangGraph with Qwen3. This stage was published.
+- **Final stage in progress:** Completed A2A tasks are stored in PostgreSQL and can be read by a new worker. Atomic owner checks reject cross-user ID collisions. Resuming interrupted tasks, cancellation, stronger authentication, rate limits, structured logs, monitoring, frontend, containers, CI, security checks, end-to-end tests and clean-clone validation remain open. Node.js and npm were not found on the current PATH.
 
 ## Target scenario
 
@@ -77,6 +78,10 @@ Users upload English or Russian documents. The platform prepares and indexes the
 
 ### 9. Quality, security, and portfolio
 
+- Implement persistent A2A lifecycle and recovery; harden identity, access control, rate limits and input validation.
+- Add an English/Russian React frontend with chat, documents, RAG, classification and agent approval.
+- Add container builds, CI, linting, security scanning, monitoring and integration/end-to-end checks.
+- Validate a clean clone and document actual results, constraints and architecture; do not claim production readiness.
 - Improve error handling, observability, configuration, and tests; consider authentication and access control for the chosen scenario.
 - Prepare CI, an architecture diagram, setup instructions, a demonstration, and a GitHub description of decisions and limitations.
 - **Done when:** checks pass in the documented environment and a new developer can reproduce the demonstration.
