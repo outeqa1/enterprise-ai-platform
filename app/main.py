@@ -7,6 +7,7 @@ from fastapi import FastAPI
 
 from app.database import get_engine
 from app.routes import router
+from app.ml.routes import router as classification_router
 
 
 @asynccontextmanager
@@ -18,6 +19,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Enterprise AI Platform", lifespan=lifespan)
 app.include_router(router)
+app.include_router(classification_router)
 
 
 @app.get("/health")

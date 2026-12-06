@@ -1,6 +1,7 @@
 """Настройки приложения из переменных окружения и локального файла .env."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -9,6 +10,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str
+    model_path: Path = Path("artifacts/document_classifier.joblib")
 
 
 @lru_cache

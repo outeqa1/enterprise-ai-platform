@@ -225,3 +225,6 @@ __marimo__/
 # Project-specific environment files
 .env.*
 !.env.example
+
+# Locally trained machine-learning artifacts
+artifacts/
