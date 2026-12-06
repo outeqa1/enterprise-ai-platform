@@ -9,6 +9,7 @@ from app.database import get_engine
 from app.routes import router
 from app.ml.routes import router as classification_router
 from app.nlp.routes import router as nlp_router
+from app.llm.routes import router as chat_router
 
 
 @asynccontextmanager
@@ -22,6 +23,7 @@ app = FastAPI(title="Enterprise AI Platform", lifespan=lifespan)
 app.include_router(router)
 app.include_router(classification_router)
 app.include_router(nlp_router)
+app.include_router(chat_router)
 
 
 @app.get("/health")

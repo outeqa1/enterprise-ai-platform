@@ -17,6 +17,7 @@ Develop the project in agreed stages. After each stage, report the outcome and c
 - **Machine learning foundations:** implemented with a synthetic bilingual dataset, TF-IDF, classical model comparison, model persistence, API, and notebook. The small dataset cannot establish production quality.
 - **Deep learning and NLP:** implemented with PyTorch, Transformers, embeddings, similarity, and a neural classifier. Thirteen tests passed against the local model and PostgreSQL; models were evaluated on the same bilingual stratified test split. Documentation and comments were translated to English. The user authorized publication of this stage.
 - **Local repository policy updates:** model weights, checkpoints, caches, and large binaries must remain outside Git; pre-commit and pre-push checks are documented in `README.md`. Git LFS requires user approval.
+- **Local LLM integration:** implemented and tested locally with Ollama 0.40.21 and the user-approved Qwen3 4B. English and Russian answers, Pydantic structured output, a restricted tool call, and SSE streaming were verified. All 18 automated tests passed; chat unit tests use a fake provider. Warm-model timing and system-wide RAM/VRAM observations are documented in `README.md`; broader bilingual quality and robustness remain unevaluated. Publication requires user approval.
 
 ## Target scenario
 
