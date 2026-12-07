@@ -4,9 +4,12 @@ import pytest
 import json
 import httpx
 import os
+import asyncio
+import subprocess
+import sys
 from uuid import uuid4
 from a2a.client import A2ACardResolver, ClientConfig, create_client
-from a2a.types import GetTaskRequest
+from a2a.types import GetTaskRequest, CancelTaskRequest, Task, TaskState, TaskStatus, SendMessageRequest, SendMessageConfiguration, Message, Part, Role
 from a2a.server.context import ServerCallContext
 from a2a.server.tasks.inmemory_task_store import InMemoryTaskStore
 from sqlalchemy import delete
@@ -15,7 +18,7 @@ from a2a.server.models import TaskModel
 
 from app.config import get_settings
 from app.protocols.a2a_client import delegate_count
-from app.protocols.a2a_server import Identity, create_app
+from app.protocols.a2a_server import Identity, WordCountExecutor, create_app
 from app.protocols.task_store import OwnerSafeTaskStore
 from app.agents import graph as agent_graph
 
@@ -103,9 +106,31 @@ async def test_a2a_postgres_restores_completed_task(monkeypatch):
         first = httpx.ASGITransport(app=create_app(task_store=OwnerSafeTaskStore(engine, create_table=False)))
         events = await delegate_count("A local document", token, transport=first)
         task_id = events[-1].task.id
+        probe = await asyncio.to_thread(subprocess.run, [sys.executable, "-m", "scripts.check_a2a_task", owner, task_id], capture_output=True, text=True, timeout=30)
+        assert probe.returncode == 0 and probe.stdout.strip() == "3", probe.stderr
         store = OwnerSafeTaskStore(engine, create_table=False)
+        first_worker = WordCountExecutor(store)
+        second_worker = WordCountExecutor(OwnerSafeTaskStore(engine, create_table=False))
+        async with first_worker.lease(task_id):
+            with pytest.raises(RuntimeError, match="already running"):
+                async with second_worker.lease(task_id):
+                    pass
+        async with second_worker.lease(task_id):
+            pass
         with pytest.raises(PermissionError, match="another owner"):
             await store.save(events[-1].task, ServerCallContext(user=Identity("other")))
+        stale = Task()
+        stale.CopyFrom(events[-1].task)
+        stale.status.state = TaskState.TASK_STATE_WORKING
+        with pytest.raises(PermissionError, match="already terminal"):
+            await store.save(stale, ServerCallContext(user=Identity(owner)))
+        pending_id = str(uuid4())
+        pending = Task(id=pending_id, context_id=str(uuid4()), status=TaskStatus(state=TaskState.TASK_STATE_WORKING))
+        await store.save(pending, ServerCallContext(user=Identity(owner)))
+        recover_id = str(uuid4())
+        recover = Task(id=recover_id, context_id=str(uuid4()), status=TaskStatus(state=TaskState.TASK_STATE_WORKING),
+                       history=[Message(role=Role.ROLE_USER, message_id=str(uuid4()), parts=[Part(text="One two three")])])
+        await store.save(recover, ServerCallContext(user=Identity(owner)))
         second = httpx.ASGITransport(app=create_app(task_store=OwnerSafeTaskStore(engine, create_table=False)))
         async with httpx.AsyncClient(transport=second, headers={"Authorization": f"Bearer {token}", "A2A-Version": "1.0"}) as http:
             card = await A2ACardResolver(http, "http://127.0.0.1:41241").get_agent_card()
@@ -113,6 +138,11 @@ async def test_a2a_postgres_restores_completed_task(monkeypatch):
             try:
                 restored = await client.get_task(GetTaskRequest(id=task_id))
                 assert restored.artifacts[0].parts[0].text == "3"
+                canceled = await client.cancel_task(CancelTaskRequest(id=pending_id))
+                assert canceled.status.state == TaskState.TASK_STATE_CANCELED
+                request = SendMessageRequest(message=Message(role=Role.ROLE_USER, message_id=str(uuid4()), task_id=recover_id, parts=[Part(text="resume")]))
+                recovered = [event async for event in client.send_message(request)]
+                assert recovered[-1].task.artifacts[0].parts[0].text == "3"
             finally:
                 await client.close()
     finally:
@@ -120,3 +150,39 @@ async def test_a2a_postgres_restores_completed_task(monkeypatch):
             await connection.execute(delete(TaskModel).where(TaskModel.owner == owner))
         await engine.dispose()
         get_settings.cache_clear()
+
+
+@pytest.mark.anyio
+async def test_a2a_cancel_running_task(monkeypatch):
+    from app.protocols import a2a_server
+    started = asyncio.Event()
+    async def slow_tool(*args, **kwargs):
+        started.set()
+        await asyncio.Event().wait()
+    monkeypatch.setattr(a2a_server, "call_local_tool", slow_tool)
+    monkeypatch.setenv("AGENT_USERS_JSON", json.dumps({"alice": "a" * 40}))
+    get_settings.cache_clear()
+    transport = httpx.ASGITransport(app=create_app(task_store=InMemoryTaskStore()))
+    try:
+        async with httpx.AsyncClient(transport=transport, headers={"Authorization": "Bearer " + "a" * 40, "A2A-Version": "1.0"}) as http:
+            card = await A2ACardResolver(http, "http://127.0.0.1:41241").get_agent_card()
+            client = await create_client(card, client_config=ClientConfig(streaming=False, httpx_client=http, supported_protocol_bindings=["JSONRPC"]))
+            try:
+                request = SendMessageRequest(message=Message(role=Role.ROLE_USER, message_id=str(uuid4()), parts=[Part(text="Hello world")]), configuration=SendMessageConfiguration(return_immediately=True))
+                events = [event async for event in client.send_message(request)]
+                await asyncio.wait_for(started.wait(), 5)
+                task_id = events[-1].task.id
+                duplicate = SendMessageRequest(message=Message(role=Role.ROLE_USER, message_id=str(uuid4()), task_id=task_id, parts=[Part(text="resume")]))
+                with pytest.raises(Exception):
+                    await asyncio.wait_for(_collect_events(client, duplicate), 5)
+                canceled = await asyncio.wait_for(client.cancel_task(CancelTaskRequest(id=task_id)), 5)
+                assert canceled.status.state == TaskState.TASK_STATE_CANCELED
+                assert (await client.get_task(GetTaskRequest(id=task_id))).status.state == TaskState.TASK_STATE_CANCELED
+            finally:
+                await client.close()
+    finally:
+        get_settings.cache_clear()
+
+
+async def _collect_events(client, request):
+    return [event async for event in client.send_message(request)]

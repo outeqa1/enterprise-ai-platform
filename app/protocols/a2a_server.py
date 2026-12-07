@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 
 from a2a.auth.user import User
 from a2a.server.agent_execution import AgentExecutor, RequestContext
@@ -12,9 +13,10 @@ from a2a.server.routes import create_agent_card_routes, create_jsonrpc_routes
 from a2a.server.routes.common import ServerCallContextBuilder
 from a2a.server.tasks.task_store import TaskStore
 from a2a.server.tasks.task_updater import TaskUpdater
+from a2a.helpers import get_message_text
 from a2a.types import AgentCapabilities, AgentCard, AgentInterface, AgentSkill, Part, Task, TaskState, TaskStatus, SecurityScheme, HTTPAuthSecurityScheme, SecurityRequirement
-from a2a.utils.errors import TaskNotCancelableError
 from fastapi import HTTPException
+from sqlalchemy import text
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -56,17 +58,53 @@ class AuthenticationMiddleware(BaseHTTPMiddleware):
 
 
 class WordCountExecutor(AgentExecutor):
+    def __init__(self, store: TaskStore):
+        self.store = store
+        self.local_leases: set[str] = set()
+
+    @asynccontextmanager
+    async def lease(self, task_id: str):
+        if isinstance(self.store, OwnerSafeTaskStore):
+            async with self.store.engine.connect() as connection:
+                locked = await connection.scalar(text("SELECT pg_try_advisory_lock(hashtextextended(:task_id, 0))"), {"task_id": task_id})
+                if not locked:
+                    raise RuntimeError("Task is already running")
+                try:
+                    yield
+                finally:
+                    await connection.execute(text("SELECT pg_advisory_unlock(hashtextextended(:task_id, 0))"), {"task_id": task_id})
+        else:
+            if task_id in self.local_leases:
+                raise RuntimeError("Task is already running")
+            self.local_leases.add(task_id)
+            try:
+                yield
+            finally:
+                self.local_leases.discard(task_id)
+
     async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
         task_id, context_id = context.task_id, context.context_id
         if not task_id or not context_id or not context.message:
             raise ValueError("Missing task context")
-        await event_queue.enqueue_event(Task(id=task_id, context_id=context_id,
-                                            status=TaskStatus(state=TaskState.TASK_STATE_SUBMITTED),
-                                            history=[context.message]))
+        async with self.lease(task_id):
+            await self.execute_leased(context, event_queue)
+
+    async def execute_leased(self, context: RequestContext, event_queue: EventQueue) -> None:
+        task_id, context_id = context.task_id, context.context_id
+        previous = context.current_task
+        if previous is not None and previous.history:
+            value = get_message_text(previous.history[0])
+            initial = Task()
+            initial.CopyFrom(previous)
+            initial.ClearField("artifacts")
+        else:
+            value = context.get_user_input()
+            initial = Task(id=task_id, context_id=context_id,
+                           status=TaskStatus(state=TaskState.TASK_STATE_SUBMITTED), history=[context.message])
+        await event_queue.enqueue_event(initial)
         updater = TaskUpdater(event_queue, task_id, context_id)
         await updater.start_work()
         try:
-            value = context.get_user_input()
             if len(value) > 2000:
                 raise ValueError("Input too long")
             result = await asyncio.wait_for(call_local_tool("count_words", {"text": value}), timeout=35)
@@ -78,7 +116,10 @@ class WordCountExecutor(AgentExecutor):
             await updater.failed()
 
     async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
-        raise TaskNotCancelableError(message="This read-only worker does not support cancellation")
+        await TaskUpdater(event_queue, context.task_id or "", context.context_id or "").cancel()
+        # The SDK consumes the cancellation queue after this method returns.
+        if hasattr(event_queue, "close"):
+            asyncio.create_task(event_queue.close())
 
 
 def create_app(base_url: str = "http://127.0.0.1:41241", task_store: TaskStore | None = None) -> Starlette:
@@ -89,7 +130,8 @@ def create_app(base_url: str = "http://127.0.0.1:41241", task_store: TaskStore |
                      default_input_modes=["text"], default_output_modes=["text"],
                      skills=[AgentSkill(id="count_words", name="Count words", description="Count words in English or Russian text.", tags=["text"])],
                      supported_interfaces=[AgentInterface(protocol_binding="JSONRPC", protocol_version="1.0", url=f"{base_url}/a2a/jsonrpc")])
-    handler = DefaultRequestHandler(agent_executor=WordCountExecutor(), task_store=task_store or OwnerSafeTaskStore(get_engine(), create_table=False), agent_card=card)
+    store = task_store or OwnerSafeTaskStore(get_engine(), create_table=False)
+    handler = DefaultRequestHandler(agent_executor=WordCountExecutor(store), task_store=store, agent_card=card)
     routes = create_agent_card_routes(card) + create_jsonrpc_routes(handler, "/a2a/jsonrpc", context_builder=ContextBuilder())
     app = Starlette(routes=routes)
     app.add_middleware(AuthenticationMiddleware)
