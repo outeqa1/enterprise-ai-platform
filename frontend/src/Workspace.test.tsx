@@ -24,6 +24,22 @@ it('requires a token for agent operations', () => {
   expect((screen.getByRole('button', { name: /Отправить/ }) as HTMLButtonElement).disabled).toBe(true)
 })
 
+it('edits a document and preserves its source', async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify([{ id: '1', title: 'Policy', content: 'Old', source: 'policy.txt' }])))
+    .mockResolvedValueOnce(new Response('{}'))
+    .mockResolvedValueOnce(new Response('[]'))
+  vi.stubGlobal('fetch', fetcher)
+  render(<Workspace section="documents" language="en" token="token" />)
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh list' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+  fireEvent.change(screen.getByLabelText('Content'), { target: { value: 'New' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3))
+  expect(fetcher.mock.calls[1][1].method).toBe('PUT')
+  expect(JSON.parse(fetcher.mock.calls[1][1].body as string)).toEqual({ title: 'Policy', content: 'New', source: 'policy.txt' })
+})
+
 it('rejects a pending agent action', async () => {
   const fetcher = vi.fn()
     .mockResolvedValueOnce(new Response(JSON.stringify({ thread_id: 'run-1', status: 'awaiting_approval', approval: { route: 'tool', plan: 'Count words', request: 'hello' } })))

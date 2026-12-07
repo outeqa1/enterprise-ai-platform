@@ -78,5 +78,6 @@ async def test_missing_and_invalid_documents(client: AsyncClient) -> None:
     assert (await client.put(f"/documents/{missing}", json={"title": "a", "content": "b"})).status_code == 404
     assert (await client.delete(f"/documents/{missing}")).status_code == 404
     assert (await client.post("/documents", json={"title": "", "content": "text"})).status_code == 422
+    assert (await client.post("/documents", json={"title": "a", "content": "x" * 200001})).status_code == 422
     assert (await client.get("/documents", params={"limit": 101})).status_code == 422
     assert (await client.get("/documents/not-a-uuid")).status_code == 422

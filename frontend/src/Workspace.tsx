@@ -10,6 +10,7 @@ export function Workspace({ section, language, token }: Props) {
   const [answer, setAnswer] = useState('')
   const [sources, setSources] = useState<Source[]>([])
   const [documents, setDocuments] = useState<DocumentItem[]>([])
+  const [editing, setEditing] = useState<DocumentItem | null>(null)
   const [run, setRun] = useState<AgentRun | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -45,13 +46,23 @@ export function Workspace({ section, language, token }: Props) {
     })
   }
   async function remove(id: string) { await runAction(async () => { await request(`/documents/${id}`, token, { method: 'DELETE' }); await list() }) }
+  async function reindex(id: string) { await runAction(async () => { await request(`/rag/documents/${id}/index`, token, jsonBody({})) }) }
+  async function saveEdit(event: FormEvent) {
+    event.preventDefault()
+    if (!editing) return
+    await runAction(async () => {
+      await request(`/documents/${editing.id}`, token, { ...jsonBody({ title: editing.title, content: editing.content, source: editing.source }), method: 'PUT' })
+      setEditing(null); await list()
+    })
+  }
   async function approve(approved: boolean) { if (run) await runAction(async () => setRun(await request<AgentRun>(`/agents/runs/${run.thread_id}/resume`, token, jsonBody({ approved })))) }
 
   return <div className="workspace">
     {requiresToken && !token && <p className="notice">{ru ? 'Введите токен доступа вверху страницы.' : 'Enter an access token at the top of the page.'}</p>}
     {section === 'documents' ? <>
       <div className="action-row"><button disabled={!token || busy} onClick={() => void runAction(list)}>{ru ? 'Обновить список' : 'Refresh list'}</button><input aria-label={ru ? 'Файл' : 'File'} type="file" accept=".pdf,.docx,.txt,.md" onChange={event => setFile(event.target.files?.[0] ?? null)} /><button disabled={!token || !file || busy} onClick={() => void upload()}>{ru ? 'Загрузить и индексировать' : 'Upload and index'}</button></div>
-      <ul className="documents">{documents.map(doc => <li key={doc.id}><span>▤ <strong>{doc.title}</strong></span><button disabled={busy} onClick={() => void remove(doc.id)}>{ru ? 'Удалить' : 'Delete'}</button></li>)}</ul>
+      <ul className="documents">{documents.map(doc => <li key={doc.id}><span>▤ <strong>{doc.title}</strong></span><span className="action-row"><button disabled={busy} onClick={() => void reindex(doc.id)}>{ru ? 'Индексировать' : 'Index'}</button><button disabled={busy} onClick={() => setEditing(doc)}>{ru ? 'Изменить' : 'Edit'}</button><button disabled={busy} onClick={() => void remove(doc.id)}>{ru ? 'Удалить' : 'Delete'}</button></span></li>)}</ul>
+      {editing && <form onSubmit={event => void saveEdit(event)}><label htmlFor="edit-title">{ru ? 'Название' : 'Title'}</label><input id="edit-title" value={editing.title} maxLength={255} required onChange={event => setEditing({ ...editing, title: event.target.value })} /><label htmlFor="edit-content">{ru ? 'Содержимое' : 'Content'}</label><textarea id="edit-content" value={editing.content} maxLength={200000} required onChange={event => setEditing({ ...editing, content: event.target.value })} /><p className="notice">{ru ? 'После сохранения повторно индексируйте документ для поиска.' : 'After saving, reindex the document to make it searchable.'}</p><div className="action-row"><button disabled={busy}>{ru ? 'Сохранить' : 'Save'}</button><button type="button" onClick={() => setEditing(null)}>{ru ? 'Отмена' : 'Cancel'}</button></div></form>}
     </> : <>
       <form onSubmit={event => void submit(event)}><label htmlFor="workspace-input">{section === 'classification' ? (ru ? 'Текст документа' : 'Document text') : (ru ? 'Сообщение' : 'Message')}</label><textarea id="workspace-input" value={text} onChange={event => setText(event.target.value)} maxLength={section === 'classification' ? 20000 : 2000} placeholder={ru ? 'Введите текст...' : 'Enter text...'} /><button disabled={busy || !text.trim() || (requiresToken && !token)}>{busy ? (ru ? 'Выполняется…' : 'Working…') : (ru ? 'Отправить' : 'Send')} ↗</button></form>
       {answer && <div className="answer" aria-live="polite"><strong>{ru ? 'Ответ' : 'Answer'}</strong><p>{answer}</p></div>}

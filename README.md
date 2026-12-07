@@ -167,7 +167,7 @@ Compare current versions, resource usage, English/Russian analyzers, retrieval m
 
 ## Frontend
 
-The React/TypeScript interface provides responsive navigation, English/Russian text, light/dark themes, streamed chat, document upload/index/list/delete, source-backed RAG answers, classification and agent approval. The access token stays in page memory and is cleared when the page is reloaded. Start the backend as documented below, then run in PowerShell from the project root:
+The React/TypeScript interface provides responsive navigation, English/Russian text, light/dark themes, streamed chat, document upload/index/list/edit/delete, source-backed RAG answers, classification and agent approval. Edited documents must be reindexed before they can be searched; the interface provides an Index action. The access token stays in page memory and is cleared when the page is reloaded. Start the backend as documented below, then run in PowerShell from the project root:
 
 ```powershell
 Set-Location frontend

@@ -8,13 +8,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class DocumentCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
-    content: str = Field(min_length=1)
+    content: str = Field(min_length=1, max_length=200000)
     source: str | None = Field(default=None, max_length=2048)
 
 
 class DocumentUpdate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
-    content: str = Field(min_length=1)
+    content: str = Field(min_length=1, max_length=200000)
     source: str | None = Field(default=None, max_length=2048)
 
 
