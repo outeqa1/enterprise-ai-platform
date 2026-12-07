@@ -1,7 +1,48 @@
 import { expect, test } from '@playwright/test'
 import path from 'node:path'
+import fs from 'node:fs'
 
 const token = process.env.E2E_USER_TOKEN ?? ''
+
+test('visual audit across sections, languages and themes', async ({ page }) => {
+  test.setTimeout(120_000)
+  const auditDir = process.env.VISUAL_AUDIT_DIR
+  if (auditDir) fs.mkdirSync(auditDir, { recursive: true })
+  await page.goto('/')
+  for (const language of ['en', 'ru']) {
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(({ language, theme }) => { localStorage.setItem('ui-language', language); localStorage.setItem('ui-theme', theme) }, { language, theme })
+      await page.reload()
+      const sections = language === 'ru' ? ['AI-чат', 'Документы', 'Вопросы к документам', 'Классификация', 'Агенты'] : ['AI chat', 'Documents', 'Document Q&A', 'Classification', 'Agents']
+      for (const [index, label] of sections.entries()) {
+        await page.locator('nav').getByRole('button', { name: label, exact: true }).click()
+        const text = await page.locator('body').innerText()
+        expect(text).not.toMatch(/\?{3,}|\uFFFD/)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+        if (auditDir) await page.screenshot({ path: path.join(auditDir, `${language}-${theme}-${index}.png`), fullPage: true })
+      }
+      if (language === 'ru') {
+        await page.locator('nav').getByRole('button', { name: 'AI-чат', exact: true }).click()
+        await expect(page.getByRole('complementary', { name: 'История диалогов' })).toBeVisible()
+        await expect(page.getByRole('button', { name: 'Новый чат' })).toBeVisible()
+      }
+      await page.getByRole('button', { name: language === 'ru' ? 'Аккаунт' : 'Account' }).click()
+      await expect(page.getByRole('dialog', { name: language === 'ru' ? 'Ваш аккаунт' : 'Your account' })).toBeVisible()
+      await expect(page.getByRole('button', { name: language === 'ru' ? 'Выйти' : 'Log out' })).toHaveCount(0)
+      if (auditDir) await page.screenshot({ path: path.join(auditDir, `${language}-${theme}-profile.png`), fullPage: true })
+      await page.keyboard.press('Escape')
+    }
+  }
+  await page.locator('nav').getByRole('button', { name: 'Документы', exact: true }).click()
+  await page.locator('.upload-zone').evaluate(zone => {
+    const transfer = new DataTransfer()
+    transfer.items.add(new File(['sample'], 'policy.txt', { type: 'text/plain' }))
+    zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }))
+  })
+  await expect(page.getByText('policy.txt', { exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+})
 
 test('bilingual workspace and authenticated document lifecycle', async ({ page, request }) => {
   test.skip(!token, 'E2E_USER_TOKEN is required')
@@ -15,6 +56,8 @@ test('bilingual workspace and authenticated document lifecycle', async ({ page, 
   await expect(thinking).not.toBeChecked()
   await page.getByRole('button', { name: 'Change language' }).click()
   await expect(page.getByText('Знания в одном месте.')).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'История диалогов' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Новый чат' })).toBeVisible()
   await page.getByRole('button', { name: 'Сменить язык' }).click()
   await page.getByRole('button', { name: 'Dark theme' }).click()
   await expect(page.locator('.app')).toHaveClass(/dark/)
@@ -28,8 +71,9 @@ test('bilingual workspace and authenticated document lifecycle', async ({ page, 
   expect(response.ok()).toBeTruthy()
   const { id } = await response.json() as { id: string }
   try {
+    await page.getByRole('button', { name: 'Account' }).click()
     await page.getByLabel('Access token').fill(token)
-    await page.getByRole('button', { name: 'Set token' }).click()
+    await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page.getByText('Authenticated', { exact: true })).toBeVisible()
     await page.reload()
     await expect(page.getByText('Authenticated', { exact: true })).toBeVisible()
@@ -60,8 +104,9 @@ for (const scenario of [
     test.skip(process.env.E2E_SKIP_LLM === '1', 'Local Ollama model is not available in this environment')
     await page.goto('/')
     if (scenario.language === 'Russian') await page.getByRole('button', { name: 'Change language' }).click()
+    await page.getByRole('button', { name: scenario.language === 'Russian' ? 'Аккаунт' : 'Account' }).click()
     await page.getByLabel(scenario.language === 'Russian' ? 'Токен доступа' : 'Access token').fill(token)
-    await page.getByRole('button', { name: scenario.language === 'Russian' ? 'Установить токен' : 'Set token' }).click()
+    await page.getByRole('button', { name: scenario.language === 'Russian' ? 'Войти' : 'Sign in' }).click()
     await expect(page.getByText(scenario.language === 'Russian' ? 'Авторизация успешна' : 'Authenticated', { exact: true })).toBeVisible()
     await page.getByLabel(scenario.input).fill(scenario.prompt)
     await page.getByRole('button', { name: scenario.send }).click()
@@ -88,8 +133,9 @@ test('classifies a document and completes an agent approval', async ({ page }) =
   test.skip(!token, 'E2E_USER_TOKEN is required')
   test.skip(process.env.E2E_SKIP_LLM === '1', 'Local models are not available in this environment')
   await page.goto('/')
+  await page.getByRole('button', { name: 'Account' }).click()
   await page.getByLabel('Access token').fill(token)
-  await page.getByRole('button', { name: 'Set token' }).click()
+  await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByText('Authenticated', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: /Classification/ }).click()
   await page.getByLabel('Document text').fill('The finance team approved invoice payment.')
@@ -108,8 +154,9 @@ test('answers a question with a cited uploaded source', async ({ page }) => {
   test.skip(!token, 'E2E_USER_TOKEN is required')
   test.skip(process.env.E2E_SKIP_LLM === '1', 'Local models are not available in this environment')
   await page.goto('/')
+  await page.getByRole('button', { name: 'Account' }).click()
   await page.getByLabel('Access token').fill(token)
-  await page.getByRole('button', { name: 'Set token' }).click()
+  await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByText('Authenticated', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: /Documents/ }).click()
   await page.getByLabel('File').setInputFiles({ name: 'e2e-policy.txt', mimeType: 'text/plain', buffer: Buffer.from('The finance team approved invoice payment.') })

@@ -108,6 +108,23 @@ it('shows duplicate upload error and does not index the duplicate', async () => 
   expect(fetcher).toHaveBeenCalledTimes(1)
 })
 
+it('accepts a dropped file and shows its name', () => {
+  const { container } = render(<Workspace section="documents" language="ru" token="token" />)
+  const zone = container.querySelector('.upload-zone')!
+  fireEvent.dragEnter(zone, { dataTransfer: { files: [] } })
+  expect(zone.classList.contains('is-dragging')).toBe(true)
+  fireEvent.drop(zone, { dataTransfer: { files: [new File(['test'], 'договор.pdf')] } })
+  expect(screen.getByText('договор.pdf')).toBeTruthy()
+  expect(screen.getByText('PDF · DOCX · TXT · Markdown')).toBeTruthy()
+})
+
+it('shows readable Russian labels for chat history', () => {
+  render(<Workspace section="chat" language="ru" token="" />)
+  expect(screen.getByRole('complementary', { name: 'История диалогов' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Новый чат' })).toBeTruthy()
+  expect(screen.getByText('Здесь появятся ваши диалоги')).toBeTruthy()
+})
+
 it('edits a document and preserves its source', async () => {
   const fetcher = vi.fn()
     .mockResolvedValueOnce(new Response(JSON.stringify([{ id: '1', title: 'Policy', content: 'Old', source: 'policy.txt' }])))

@@ -184,7 +184,7 @@ npm.cmd test
 npm.cmd run dev
 ```
 
-The development server prints its local address and proxies `/api` to the backend on `127.0.0.1:8000`. Configure `AGENT_USERS_JSON` on the backend and enter a corresponding token in the interface. Use `npm.cmd run build` to type-check and build, and `npm.cmd run lint` for linting. The `.cmd` form avoids requiring a change to PowerShell's script execution policy. `python -m scripts.smoke_frontend_proxy` exercises authenticated document CRUD through the development proxy using temporary processes and synthetic data.
+The development server prints its local address and proxies `/api` to the backend on `127.0.0.1:8000`. Configure `AGENT_USERS_JSON` on the backend, open the account button in the upper-right corner, and enter a corresponding token. Use the document upload area to browse for a file or drag and drop it. Use `npm.cmd run build` to type-check and build, and `npm.cmd run lint` for linting. The `.cmd` form avoids requiring a change to PowerShell's script execution policy. `python -m scripts.smoke_frontend_proxy` exercises authenticated document CRUD through the development proxy using temporary processes and synthetic data.
 
 ![Local workspace interface](docs/screenshots/workspace.png)
 
