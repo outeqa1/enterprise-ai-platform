@@ -1,3 +1,3 @@
 # Frontend
 
-This React/TypeScript/Vite workspace is currently an interface preview. See the project README for setup, tests, backend integration status, and limitations.
+This React/TypeScript/Vite workspace connects to the local API through the Vite development proxy. See the project README for setup, tests, security status, and limitations.

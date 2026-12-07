@@ -141,9 +141,9 @@ Dense MRR@3 was 1.000 for English and 0.917 for Russian; BM25L and hybrid scored
 
 Compare current versions, resource usage, English/Russian analyzers, retrieval metrics and operational cost on representative data before choosing a production system. No performance comparison has been measured here.
 
-## Frontend preview
+## Frontend
 
-The React/TypeScript interface currently provides responsive navigation, English/Russian text, and light/dark themes. It is a preview; backend actions are not yet connected. In PowerShell from the project root:
+The React/TypeScript interface provides responsive navigation, English/Russian text, light/dark themes, streamed chat, document upload/index/list/delete, source-backed RAG answers, classification and agent approval. The access token stays in page memory and is cleared when the page is reloaded. Start the backend as documented below, then run in PowerShell from the project root:
 
 ```powershell
 Set-Location frontend
@@ -152,7 +152,7 @@ npm.cmd test
 npm.cmd run dev
 ```
 
-The development server prints its local address. Use `npm.cmd run build` to type-check and build, and `npm.cmd run lint` for linting. The `.cmd` form avoids requiring a change to PowerShell's script execution policy.
+The development server prints its local address and proxies `/api` to the backend on `127.0.0.1:8000`. Configure `AGENT_USERS_JSON` on the backend and enter a corresponding token in the interface for documents, RAG and agents. Use `npm.cmd run build` to type-check and build, and `npm.cmd run lint` for linting. The `.cmd` form avoids requiring a change to PowerShell's script execution policy. The production frontend proxy/container is not configured yet. `python -m scripts.smoke_frontend_proxy` exercises authenticated document CRUD through the development proxy using temporary processes and synthetic data; frontend tests mock API responses and do not replace browser end-to-end tests.
 
 ## MCP and A2A local demonstration
 

@@ -14,11 +14,11 @@ describe('workspace interface', () => {
     expect(screen.getAllByText('Загружайте документы и управляйте ими.').length).toBeGreaterThan(0)
   })
 
-  it('toggles the theme and keeps the preview honest', () => {
+  it('toggles the theme and shows the chat form', () => {
     const { container } = render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Dark theme' }))
     expect(container.querySelector('.app')?.classList.contains('dark')).toBe(true)
-    expect(screen.getByText('Backend integration is coming in the next sub-stage.')).toBeTruthy()
+    expect(screen.getByLabelText('Message')).toBeTruthy()
     expect((screen.getByRole('button', { name: /Send/ }) as HTMLButtonElement).disabled).toBe(true)
   })
 })
