@@ -26,6 +26,37 @@ it('requires a token for agent operations', () => {
   expect((screen.getByRole('button', { name: /Отправить/ }) as HTMLButtonElement).disabled).toBe(true)
 })
 
+it('keeps independent drafts when switching sections', () => {
+  const { rerender } = render(<Workspace section="classification" language="en" token="" />)
+  fireEvent.change(screen.getByLabelText('Document text'), { target: { value: 'invoice draft' } })
+  rerender(<Workspace section="rag" language="en" token="" />)
+  expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('')
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'search draft' } })
+  rerender(<Workspace section="classification" language="en" token="" />)
+  expect((screen.getByLabelText('Document text') as HTMLTextAreaElement).value).toBe('invoice draft')
+  rerender(<Workspace section="rag" language="en" token="" />)
+  expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('search draft')
+})
+
+it('does not delete a chat without confirmation', async () => {
+  const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify([{ id: '1', title: 'Saved chat' }])))
+  vi.stubGlobal('fetch', fetcher)
+  vi.stubGlobal('confirm', vi.fn().mockReturnValue(false))
+  render(<Workspace section="chat" language="en" token="token" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete Saved chat' }))
+  expect(fetcher).toHaveBeenCalledTimes(1)
+})
+
+it('shows duplicate upload error and does not index the duplicate', async () => {
+  const fetcher = vi.fn().mockResolvedValue(new Response('{}', { status: 409 }))
+  vi.stubGlobal('fetch', fetcher)
+  render(<Workspace section="documents" language="en" token="token" />)
+  fireEvent.change(screen.getByLabelText('File'), { target: { files: [new File(['x'], 'x.txt')] } })
+  fireEvent.click(screen.getByRole('button', { name: 'Upload and index' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('Document already exists')
+  expect(fetcher).toHaveBeenCalledTimes(1)
+})
+
 it('edits a document and preserves its source', async () => {
   const fetcher = vi.fn()
     .mockResolvedValueOnce(new Response(JSON.stringify([{ id: '1', title: 'Policy', content: 'Old', source: 'policy.txt' }])))
@@ -66,6 +97,21 @@ it('shows citations returned by the RAG agent', async () => {
   fireEvent.click(screen.getByRole('button', { name: /Send/ }))
   expect(await screen.findByText('Verified quotation')).toBeTruthy()
   expect(screen.getByText(/Policy.pdf/)).toBeTruthy()
+})
+
+it('renders markdown and mathematics without injecting raw HTML', async () => {
+  const content = '| A | B |\n|---|---|\n| 1 | 2 |\n\n$x^2$\n\n<img src=x onerror=alert(1)>'
+  vi.stubGlobal('fetch', vi.fn().mockImplementation((path: string, options?: RequestInit) => {
+    if (path === '/api/conversations' && options?.method === 'POST') return Promise.resolve(new Response(JSON.stringify({ id: 'chat-1', title: 'New chat' })))
+    if (path === '/api/conversations' || path.endsWith('/messages')) return Promise.resolve(new Response('[]'))
+    return Promise.resolve(new Response(`data: ${JSON.stringify({ token: content })}\n\nevent: done\ndata: {}\n\n`))
+  }))
+  const { container } = render(<Workspace section="chat" language="en" token="token" />)
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Render' } })
+  fireEvent.click(screen.getByRole('button', { name: /Send/ }))
+  expect(await screen.findByRole('table')).toBeTruthy()
+  expect(container.querySelector('.katex')).toBeTruthy()
+  expect(container.querySelector('img')).toBeNull()
 })
 
 it('keeps the visible conversation while streaming replies', async () => {

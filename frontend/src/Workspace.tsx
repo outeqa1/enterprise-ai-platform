@@ -1,4 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
+import rehypeKatex from 'rehype-katex'
+import 'katex/dist/katex.min.css'
 import { jsonBody, request, streamChat, type AgentRun, type DocumentItem, type Source } from './api'
 
 type Section = 'chat' | 'documents' | 'rag' | 'classification' | 'agents'
@@ -6,11 +11,16 @@ type Props = { section: Section; language: 'en' | 'ru'; token: string }
 
 export function Workspace({ section, language, token }: Props) {
   const ru = language === 'ru'
-  const [text, setText] = useState('')
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [answer, setAnswer] = useState('')
   const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; text: string }[]>([])
   const [chats, setChats] = useState<{ id: string; title: string }[]>([])
   const [chatId, setChatId] = useState('')
+  const draftKey = section === 'chat' ? `chat:${chatId || 'new'}` : section
+  const text = drafts[draftKey] || ''
+  const setText = (value: string) => setDrafts(previous => ({ ...previous, [draftKey]: value }))
+  const abort = useRef<AbortController | null>(null)
+  const lastMessage = useRef<HTMLDivElement | null>(null)
   const [thinking, setThinking] = useState(false)
   const [sources, setSources] = useState<Source[]>([])
   const [documents, setDocuments] = useState<DocumentItem[]>([])
@@ -27,6 +37,8 @@ export function Workspace({ section, language, token }: Props) {
     if (!token || section !== 'chat') return
     void request<{ id: string; title: string }[]>('/conversations', token).then(setChats).catch(() => {})
   }, [token, section])
+
+  useEffect(() => { if (section === 'chat') lastMessage.current?.scrollIntoView?.({ behavior: 'smooth' }) }, [messages, section])
 
   async function selectChat(id: string) {
     setChatId(id)
@@ -53,12 +65,21 @@ export function Workspace({ section, language, token }: Props) {
     event.preventDefault()
     if (!text.trim()) return
     await runAction(async () => {
-      setAnswer(''); setSources([])
+      setAnswer(''); setSources([]); setNotice('')
       if (section === 'chat') {
         const activeChat = chatId || await createChat()
+        const controller = new AbortController()
+        abort.current = controller
         setMessages(previous => [...previous, { role: 'user', text }, { role: 'assistant', text: '' }])
-        await streamChat(text, token, part => setMessages(previous => previous.map((message, index) => index === previous.length - 1 ? { ...message, text: message.text + part } : message)), activeChat, thinking)
-        setText('')
+        try {
+          await streamChat(text, token, part => setMessages(previous => previous.map((message, index) => index === previous.length - 1 ? { ...message, text: message.text + part } : message)), activeChat, thinking, controller.signal)
+          setText('')
+          setChats(await request<{ id: string; title: string }[]>('/conversations', token))
+        } catch (cause) {
+          if (!controller.signal.aborted) throw cause
+          setMessages(await request<{ role: 'user' | 'assistant'; text: string }[]>(`/conversations/${activeChat}/messages`, token))
+          setNotice(ru ? 'Генерация остановлена.' : 'Generation stopped.')
+        } finally { abort.current = null }
       }
       if (section === 'classification') setAnswer((await request<{ label: string }>('/classification', token, jsonBody({ text }))).label)
       if (section === 'rag') {
@@ -82,7 +103,9 @@ export function Workspace({ section, language, token }: Props) {
     await runAction(async () => {
       setNotice(ru ? 'Загрузка документа…' : 'Uploading document…')
       const body = new FormData(); body.append('file', file)
-      const uploaded = await request<{ document_id: string }>('/rag/documents', token, { method: 'POST', body })
+      let uploaded: { document_id: string }
+      try { uploaded = await request<{ document_id: string }>('/rag/documents', token, { method: 'POST', body }) }
+      catch (cause) { if (cause instanceof Error && cause.message === 'HTTP 409') throw new Error('Document already exists'); throw cause }
       setNotice(ru ? 'Документ загружен; выполняется индексация…' : 'Document uploaded; indexing…')
       await request(`/rag/documents/${uploaded.document_id}/index`, token, jsonBody({}))
       setFile(null); await list(); setNotice(ru ? 'Документ загружен и проиндексирован.' : 'Document uploaded and indexed.')
@@ -115,8 +138,10 @@ export function Workspace({ section, language, token }: Props) {
 
   return <div className="workspace">
     {requiresToken && !token && <p className="notice">{ru ? 'Введите токен доступа вверху страницы.' : 'Enter an access token at the top of the page.'}</p>}
-    {section === 'chat' && <div className="action-row"><select aria-label={ru ? 'Выбрать чат' : 'Select chat'} value={chatId} disabled={busy} onChange={event => void runAction(() => selectChat(event.target.value))}><option value="">{ru ? 'Выберите чат' : 'Select chat'}</option>{chats.map(chat => <option key={chat.id} value={chat.id}>{chat.title}</option>)}</select><button disabled={!token || busy} onClick={() => void runAction(async () => { await createChat() })}>{ru ? 'Новый чат' : 'New chat'}</button><button disabled={!chatId || busy} onClick={() => void runAction(async () => { await request(`/conversations/${chatId}`, token, { method: 'DELETE' }); setChats(previous => previous.filter(chat => chat.id !== chatId)); await selectChat('') })}>{ru ? 'Удалить чат' : 'Delete chat'}</button></div>}
+    {section === 'chat' && <aside className="chat-history" aria-label={ru ? 'История диалогов' : 'Chat history'}><div className="action-row"><strong>{ru ? 'Диалоги' : 'Chats'}</strong><button disabled={!token || busy} onClick={() => void runAction(async () => { await createChat() })}>{ru ? 'Новый чат' : 'New chat'}</button></div><ul>{chats.map(chat => <li key={chat.id}><button aria-current={chat.id === chatId ? 'true' : undefined} disabled={busy} onClick={() => void runAction(() => selectChat(chat.id))}>{chat.title}</button><button disabled={busy} aria-label={`${ru ? 'Переименовать' : 'Rename'} ${chat.title}`} onClick={() => { const title = window.prompt(ru ? 'Новое название:' : 'New title:', chat.title)?.trim(); if (title) void runAction(async () => { const updated = await request<{ id: string; title: string }>(`/conversations/${chat.id}`, token, { ...jsonBody({ title }), method: 'PATCH' }); setChats(previous => previous.map(item => item.id === chat.id ? updated : item)) }) }}>✎</button><button disabled={busy} aria-label={`${ru ? 'Удалить' : 'Delete'} ${chat.title}`} onClick={() => { if (window.confirm(ru ? 'Удалить этот чат?' : 'Delete this chat?')) void runAction(async () => { await request(`/conversations/${chat.id}`, token, { method: 'DELETE' }); setChats(previous => previous.filter(item => item.id !== chat.id)); if (chat.id === chatId) await selectChat('') }) }}>×</button></li>)}</ul></aside>}
     {section === 'chat' && <label><input type="checkbox" checked={thinking} disabled={busy} onChange={event => setThinking(event.target.checked)} /> {ru ? 'Режим размышления' : 'Thinking mode'}</label>}
+    {section === 'chat' && notice && <p className="notice" role="status">{notice}</p>}
+    {section === 'chat' && busy && <p className="notice" role="status">{ru ? 'Генерация ответа…' : 'Generating response…'}</p>}
     {section === 'documents' ? <>
       <div className="action-row"><button disabled={!token || busy} onClick={() => void runAction(list)}>{ru ? 'Обновить список' : 'Refresh list'}</button><input aria-label={ru ? 'Файл' : 'File'} type="file" accept=".pdf,.docx,.txt,.md" onChange={event => setFile(event.target.files?.[0] ?? null)} /><button disabled={!token || !file || busy} onClick={() => void upload()}>{ru ? 'Загрузить и индексировать' : 'Upload and index'}</button></div>
       {(!token || !file || busy) && <p className="notice">{busy ? (ru ? 'Дождитесь завершения операции.' : 'Wait for the current operation.') : !token ? (ru ? 'Для загрузки требуется авторизация.' : 'Sign in to upload.') : (ru ? 'Выберите файл для загрузки.' : 'Select a file to upload.')}</p>}
@@ -125,12 +150,14 @@ export function Workspace({ section, language, token }: Props) {
       {editing && <form onSubmit={event => void saveEdit(event)}><label htmlFor="edit-title">{ru ? 'Название' : 'Title'}</label><input id="edit-title" value={editing.title} maxLength={255} required onChange={event => setEditing({ ...editing, title: event.target.value })} /><label htmlFor="edit-content">{ru ? 'Содержимое' : 'Content'}</label><textarea id="edit-content" value={editing.content} maxLength={200000} required onChange={event => setEditing({ ...editing, content: event.target.value })} /><p className="notice">{ru ? 'После сохранения повторно индексируйте документ для поиска.' : 'After saving, reindex the document to make it searchable.'}</p><div className="action-row"><button disabled={busy}>{ru ? 'Сохранить' : 'Save'}</button><button type="button" onClick={() => setEditing(null)}>{ru ? 'Отмена' : 'Cancel'}</button></div></form>}
     </> : <>
       <form onSubmit={event => void submit(event)}><label htmlFor="workspace-input">{section === 'classification' ? (ru ? 'Текст документа' : 'Document text') : (ru ? 'Сообщение' : 'Message')}</label><textarea id="workspace-input" value={text} onChange={event => setText(event.target.value)} maxLength={section === 'classification' ? 20000 : 2000} placeholder={ru ? 'Введите текст...' : 'Enter text...'} /><button disabled={busy || !text.trim() || (requiresToken && !token)}>{busy ? (ru ? 'Выполняется…' : 'Working…') : (ru ? 'Отправить' : 'Send')} ↗</button></form>
-      {section === 'chat' && messages.map((message, index) => <div className="answer" aria-live={message.role === 'assistant' ? 'polite' : undefined} key={index}><strong>{message.role === 'user' ? (ru ? 'Вы' : 'You') : (ru ? 'Ассистент' : 'Assistant')}</strong><p>{message.text}</p></div>)}
-      {answer && <div className="answer" aria-live="polite"><strong>{ru ? 'Ответ' : 'Answer'}</strong><p>{ru ? ({ finance: 'Финансы', hr: 'Кадры', it: 'ИТ', 'Insufficient context to answer.': 'Недостаточно данных для ответа.', 'Insufficient verifiable citations in the generated answer.': 'В ответе недостаточно проверяемых цитат.' } as Record<string, string>)[answer] || answer : answer}</p></div>}
+      {section === 'chat' && messages.map((message, index) => <div className="answer" aria-live={message.role === 'assistant' ? 'polite' : undefined} key={index}><strong>{message.role === 'user' ? (ru ? 'Вы' : 'You') : (ru ? 'Ассистент' : 'Assistant')}</strong><ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { trust: false, strict: 'warn' }]]}>{message.text}</ReactMarkdown>{message.role === 'assistant' && message.text && <button type="button" onClick={() => void navigator.clipboard.writeText(message.text)}>{ru ? 'Копировать' : 'Copy'}</button>}</div>)}
+      {section === 'chat' && <div ref={lastMessage} />}
+      {section === 'chat' && busy && <button type="button" onClick={() => abort.current?.abort()}>{ru ? 'Остановить генерацию' : 'Stop generation'}</button>}
+      {answer && <div className="answer" aria-live="polite"><strong>{ru ? 'Ответ' : 'Answer'}</strong><ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { trust: false }]]}>{ru ? ({ finance: 'Финансы', hr: 'Кадры', it: 'ИТ', 'Insufficient context to answer.': 'Недостаточно данных для ответа.', 'Insufficient verifiable citations in the generated answer.': 'В ответе недостаточно проверяемых цитат.' } as Record<string, string>)[answer] || answer : answer}</ReactMarkdown><button type="button" onClick={() => void navigator.clipboard.writeText(answer)}>{ru ? 'Копировать' : 'Copy'}</button></div>}
       {sources.length > 0 && <div className="sources"><strong>{ru ? 'Источники' : 'Sources'}</strong>{sources.map(source => <p key={source.reference}>[{source.reference}] {source.title}{source.page !== null ? ` · ${ru ? 'стр.' : 'page'} ${source.page}` : ''}{source.quotes.map(quote => <q key={quote}>{quote}</q>)}</p>)}</div>}
       {section === 'agents' && (run?.sources?.length || 0) > 0 && <div className="sources"><strong>{ru ? 'Источники' : 'Sources'}</strong>{run?.sources?.map(source => <p key={source.reference}>[{source.reference}] {source.title}{source.page !== null ? ` · ${ru ? 'стр.' : 'page'} ${source.page}` : ''}{source.quotes.map(quote => <q key={quote}>{quote}</q>)}</p>)}</div>}
       {section === 'agents' && run && <div className="run"><strong>{ru ? 'Задача агента' : 'Agent run'} · {ru ? ({ awaiting_approval: 'Ожидает подтверждения', completed: 'Завершена', rejected: 'Отклонена', failed: 'Ошибка' } as Record<string, string>)[run.status] || run.status : run.status}</strong><p>{agentText(run.approval?.plan || run.result || run.error)}</p><ol className="agent-steps" aria-label={ru ? 'Выполненные этапы' : 'Completed agent stages'}>{(run.events || []).map((stage, index) => <li key={`${stage}-${index}`}>{ru ? ({ router: 'Маршрутизация', planner: 'Планирование', approval: 'Подтверждение', rag: 'Поиск по документам', classification: 'Классификация', tool: 'Инструмент', reviewer: 'Проверка', rejected: 'Отклонение' } as Record<string, string>)[stage] || stage : stage}</li>)}</ol>{run.status === 'awaiting_approval' && <div className="action-row"><button disabled={busy} onClick={() => void approve(true)}>{ru ? 'Подтвердить' : 'Approve'}</button><button disabled={busy} onClick={() => void approve(false)}>{ru ? 'Отклонить' : 'Reject'}</button></div>}</div>}
     </>}
-    {error && <p className="error" role="alert">{ru ? 'Ошибка запроса' : 'Request error'}: {ru ? ({ 'HTTP 401': 'требуется авторизация', 'HTTP 403': 'доступ запрещён', 'HTTP 404': 'объект не найден', 'HTTP 409': 'документ уже существует или операция занята', 'HTTP 413': 'файл слишком велик', 'HTTP 429': 'слишком много запросов', 'HTTP 503': 'сервис недоступен', 'Streaming failed': 'ошибка генерации', 'Stream ended unexpectedly': 'генерация прервана' } as Record<string, string>)[error] || 'операция не выполнена' : error === 'HTTP 409' ? 'Document already exists or operation is busy' : error}</p>}
+    {error && <p className="error" role="alert">{ru ? 'Ошибка запроса' : 'Request error'}: {ru ? ({ 'Document already exists': 'этот документ уже загружен', 'HTTP 401': 'требуется авторизация', 'HTTP 403': 'доступ запрещён', 'HTTP 404': 'объект не найден', 'HTTP 409': 'операция занята', 'HTTP 413': 'файл слишком велик', 'HTTP 429': 'слишком много запросов', 'HTTP 503': 'сервис недоступен', 'Streaming failed': 'ошибка генерации', 'Stream ended unexpectedly': 'генерация прервана' } as Record<string, string>)[error] || 'операция не выполнена' : error}</p>}
   </div>
 }

@@ -25,6 +25,8 @@ test('bilingual workspace and authenticated document lifecycle', async ({ page, 
     await page.getByLabel('Access token').fill(token)
     await page.getByRole('button', { name: 'Set token' }).click()
     await expect(page.getByText('Authenticated', { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(page.getByText('Authenticated', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: /Documents/ }).click()
     await page.getByRole('button', { name: 'Refresh list' }).click()
     await expect(page.getByText('Synthetic E2E document')).toBeVisible()
@@ -59,9 +61,19 @@ for (const scenario of [
     await page.getByRole('button', { name: scenario.send }).click()
     await page.getByRole('button', { name: scenario.language === 'Russian' ? /Документы/ : /Documents/ }).click()
     await page.getByRole('button', { name: /AI chat|AI-чат/ }).click()
-    await expect(page.locator('.answer p').last()).not.toBeEmpty({ timeout: 150_000 })
+    await expect(page.locator('.answer').last().locator('p').first()).not.toBeEmpty({ timeout: 150_000 })
     await expect(page.getByLabel(scenario.input)).toHaveValue('', { timeout: 150_000 })
-    await expect(page.getByRole('button', { name: scenario.send })).toBeDisabled()
+    await expect(page.getByRole('button', { name: scenario.send })).toBeDisabled({ timeout: 150_000 })
+    if (scenario.language === 'English') {
+      const rename = page.getByRole('button', { name: /Rename Say hello/ })
+      await expect(rename).toBeVisible()
+      page.once('dialog', dialog => void dialog.accept('Renamed chat'))
+      await rename.click()
+      await expect(page.getByRole('button', { name: 'Renamed chat', exact: true })).toBeVisible()
+      page.once('dialog', dialog => void dialog.accept())
+      await page.getByRole('button', { name: 'Delete Renamed chat' }).click()
+      await expect(page.getByRole('button', { name: 'Renamed chat', exact: true })).toHaveCount(0)
+    }
   })
 }
 

@@ -28,6 +28,8 @@ PostgreSQL is authoritative for documents, agent checkpoints and A2A tasks; Qdra
 
 The browser exchanges its access token for an eight-hour HttpOnly, SameSite=Strict session cookie. Sessions are held in backend process memory and are revoked at logout or process restart; they are not shared across workers. The token is never stored in browser localStorage. Language and theme preferences are stored locally. Local HTTP uses a non-Secure cookie; HTTPS deployments require a Secure cookie and correctly configured TLS. This local authentication design is not production-ready.
 
+The chat history panel supports creating, selecting, renaming and deleting conversations, with a confirmation before deletion. The first message supplies a default title. Drafts are separate per section and conversation while the page remains open. Generation may be canceled; an interrupted user message can remain without a reply. Model responses support Markdown, GFM tables and KaTeX through `react-markdown`, `remark-gfm`, `remark-math` and `rehype-katex`; raw HTML is not rendered and KaTeX trust is disabled. Genuine incremental text streaming remains disabled because an orphan closing reasoning tag can arrive after arbitrary earlier text; buffering is retained to prevent that prefix from leaking.
+
 ## Windows setup
 
 Use Python 3.12, Git, Docker Desktop with Linux containers, VS Code, and PowerShell. Run commands from the repository root:
@@ -205,7 +207,7 @@ GitHub Actions defines Python, frontend and browser jobs. Ruff currently checks 
 
 ## Local monitoring
 
-The API exposes authenticated Prometheus metrics at `/metrics`, including request counts and latency until response headers. Labels use route templates rather than raw paths and do not contain user IDs or message text. Structured HTTP request log entries contain only the method, route template, status and duration. Streaming response duration measures time to headers, not the full generation. Metrics and rate limits are per process; production multi-worker aggregation is not configured.
+The API exposes authenticated Prometheus metrics at `/metrics`, including request counts and latency until response headers. Labels use route templates rather than raw paths and do not contain user IDs or message text. Operation counters and duration histograms measure chat and RAG LLM calls, indexing, retrieval, MCP tool calls and agent stages/outcomes in the backend process. The separate A2A process is not included in the backend scrape. HTTP streaming response duration measures time to headers; LLM operation duration includes generation. Metrics and rate limits are per process; production multi-worker aggregation is not configured. Logs record exception types for model failures without request contents. Historical 502s cannot be diagnosed precisely if older logs lack the exception type.
 
 Configure the API with an `AGENT_USERS_JSON` user for monitoring and set its token in the private PowerShell process. From the project root, while the local API is running:
 
@@ -216,7 +218,7 @@ $env:GRAFANA_ADMIN_PASSWORD = '<unique local Grafana password>'
 docker compose --profile monitoring up -d prometheus grafana
 ```
 
-The ignored token file is mounted read-only into Prometheus. Grafana is available on `http://127.0.0.1:3000` with user `admin`, and Prometheus on `http://127.0.0.1:9090`; both are bound to loopback. Set the Grafana password before its first startup: Grafana persists credentials in its volume. The provisioned dashboard displays request rates and latency. Do not commit credentials. `python -m scripts.smoke_monitoring` uses temporary credentials and an isolated Compose project to verify Grafana and an authenticated Prometheus scrape, then removes the resources it created.
+The ignored token file is mounted read-only into Prometheus. Grafana is available on `http://127.0.0.1:3000` with user `admin`, and Prometheus on `http://127.0.0.1:9090`; both are bound to loopback. Set the Grafana password before its first startup: Grafana persists credentials in its volume. The provisioned dashboard displays request rates, 5xx fraction, latency quantiles, and measured LLM/RAG/MCP/agent operations. Panels can be empty until matching events have occurred and Prometheus has scraped them. Do not commit credentials. `python -m scripts.smoke_monitoring` uses temporary credentials and an isolated Compose project to verify Grafana and an authenticated Prometheus scrape, then removes the resources it created.
 
 ## MCP and A2A local demonstration
 
