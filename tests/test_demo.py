@@ -121,3 +121,14 @@ async def test_real_demo_indexing_in_isolated_collection(monkeypatch: pytest.Mon
             finally:
                 await qdrant.close()
     await engine.dispose()
+
+
+def test_orion_ground_truth_is_bilingual_and_unambiguous() -> None:
+    import json
+    from scripts.evaluate_orion import numeric_match
+    dataset = json.loads(Path('data/orion_evaluation.json').read_text(encoding='utf-8'))
+    cases = dataset['cases']
+    assert sum(case['language'] == 'ru' for case in cases) == 3
+    assert all(any('а' <= ch.lower() <= 'я' for ch in case['query']) for case in cases if case['language'] == 'ru')
+    assert numeric_match('The surplus was $600,000.', '600000')
+    assert not numeric_match('2026 revenue was $600, and expenses were $000.', '600000')

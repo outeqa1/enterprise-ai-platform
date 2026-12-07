@@ -1,0 +1,65 @@
+{
+  "description": "Synthetic Orion document ground truth; numeric answer matching is a narrow proxy, not semantic grading.",
+  "cases": [
+    {
+      "id": "vacation_en",
+      "language": "en",
+      "query": "How many paid vacation days do Orion employees receive?",
+      "answer_numeric": "24",
+      "relevant": [
+        "vacation_en",
+        "vacation_ru"
+      ]
+    },
+    {
+      "id": "vacation_ru",
+      "language": "ru",
+      "query": "Сколько дней оплачиваемого отпуска предоставляется сотрудникам Orion?",
+      "answer_numeric": "24",
+      "relevant": [
+        "vacation_en",
+        "vacation_ru"
+      ]
+    },
+    {
+      "id": "finance_en",
+      "language": "en",
+      "query": "What was the Q1 2026 operating surplus in US dollars?",
+      "answer_numeric": "600000",
+      "relevant": [
+        "finance_en",
+        "finance_ru"
+      ]
+    },
+    {
+      "id": "finance_ru",
+      "language": "ru",
+      "query": "Каков операционный профицит за первый квартал 2026 года в долларах?",
+      "answer_numeric": "600000",
+      "relevant": [
+        "finance_en",
+        "finance_ru"
+      ]
+    },
+    {
+      "id": "project_en",
+      "language": "en",
+      "query": "What is the Project Atlas budget in US dollars?",
+      "answer_numeric": "120000",
+      "relevant": [
+        "project_en",
+        "project_ru"
+      ]
+    },
+    {
+      "id": "project_ru",
+      "language": "ru",
+      "query": "Каков бюджет проекта Atlas в долларах США?",
+      "answer_numeric": "120000",
+      "relevant": [
+        "project_en",
+        "project_ru"
+      ]
+    }
+  ]
+}
