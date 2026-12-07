@@ -98,6 +98,17 @@ def test_bm25_adds_lexical_candidates_to_small_corpus() -> None:
     assert rerank_hybrid("invoice", valid, ["a"], 2, "bm25")[0]["chunk_id"] == "b"
 
 
+def test_duplicate_chunks_are_removed_from_retrieval() -> None:
+    from types import SimpleNamespace
+    doc1 = SimpleNamespace(id=uuid4(), title='A')
+    doc2 = SimpleNamespace(id=uuid4(), title='B')
+    valid = {'a': (SimpleNamespace(text='Same invoice text', page_number=1), doc1),
+             'b': (SimpleNamespace(text='Same  invoice text', page_number=1), doc2),
+             'c': (SimpleNamespace(text='Different policy text', page_number=2), doc2)}
+    result = rerank_hybrid('text', valid, ['a', 'b', 'c'], 3, 'dense')
+    assert [item['chunk_id'] for item in result] == ['a', 'c']
+
+
 def test_reranker_interface_uses_supplied_local_model(monkeypatch: pytest.MonkeyPatch) -> None:
     from types import SimpleNamespace
     from app.rag import service
@@ -191,6 +202,8 @@ async def test_upload_index_and_hybrid_search(monkeypatch: pytest.MonkeyPatch) -
                     assert upload.status_code == 201, upload.text
                     doc_id = upload.json()["document_id"]
                     document_ids.append(doc_id)
+                    duplicate = await client.post('/rag/documents', files={'file': ('duplicate.txt', content.encode(), 'text/plain')})
+                    assert duplicate.status_code == 409
                     indexed = await client.post(f"/rag/documents/{doc_id}/index", json={"chunk_size": 64, "overlap": 8})
                     assert indexed.status_code == 200, indexed.text
                 for backend in ("pgvector", "qdrant"):
@@ -200,6 +213,8 @@ async def test_upload_index_and_hybrid_search(monkeypatch: pytest.MonkeyPatch) -
                         assert result.json()["results"][0]["document_id"] == expected_id
                 app.dependency_overrides[authenticate] = lambda: "another_owner"
                 assert (await client.get(f"/documents/{document_ids[0]}")).status_code == 404
+                other_upload = await client.post('/rag/documents', files={'file': ('same.txt', b'The finance team approved invoice payment.', 'text/plain')})
+                assert other_upload.status_code == 201
                 assert (await client.post(f"/rag/documents/{document_ids[0]}/index", json={})).status_code == 404
                 for backend in ("pgvector", "qdrant"):
                     response = await client.post("/rag/search", json={"query": "invoice payment", "backend": backend})

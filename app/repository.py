@@ -27,6 +27,8 @@ async def get_document(session: AsyncSession, document_id: UUID, owner_id: str) 
 
 
 async def update_document(session: AsyncSession, document: Document, data: DocumentUpdate) -> Document:
+    if data.content != document.content:
+        document.upload_sha256 = None
     for key, value in data.model_dump().items():
         setattr(document, key, value)
     await session.commit()

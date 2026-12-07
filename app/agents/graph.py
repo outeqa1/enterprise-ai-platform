@@ -89,8 +89,8 @@ async def bounded_call(operation, label: str):
     for attempt in range(2):
         try:
             return await asyncio.wait_for(operation(), timeout=120)
-        except Exception:
-            logger.warning("Agent operation %s failed, attempt %d", label, attempt + 1)
+        except Exception as exc:
+            logger.warning("Agent operation %s failed, attempt %d, error %s, status %s", label, attempt + 1, type(exc).__name__, getattr(exc, 'status_code', None))
     raise RuntimeError("Agent operation unavailable")
 
 

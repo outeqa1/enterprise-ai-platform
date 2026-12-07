@@ -61,9 +61,18 @@ def rerank_hybrid(query: str, valid: dict, dense: list[str], limit: int, mode: s
             raise ValueError("Set RERANKER_MODEL_PATH to an approved local cross-encoder")
         reranker_scores = get_reranker(model_path).scores(query, [valid[item][0].text for item in ranked])
         ranked = [item for _, item in sorted(zip(reranker_scores, ranked), reverse=True)]
+    unique = []
+    seen_text = set()
+    for item in ranked:
+        normalized = ' '.join(valid[item][0].text.split()).casefold()
+        if normalized not in seen_text:
+            seen_text.add(normalized)
+            unique.append(item)
+        if len(unique) == limit:
+            break
     return [{"chunk_id": item, "document_id": str(valid[item][1].id), "title": valid[item][1].title,
              "page": valid[item][0].page_number, "text": valid[item][0].text,
-             "rrf_score": candidates.get(item)} for item in ranked[:limit]]
+             "rrf_score": candidates.get(item)} for item in unique]
 
 
 async def index_document(session: AsyncSession, document_id: UUID, chunk_size: int, overlap: int, owner_id: str) -> int:

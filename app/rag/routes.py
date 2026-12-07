@@ -1,6 +1,7 @@
 """Document upload, indexing, search and grounded question-answer endpoints."""
 
 import json
+import hashlib
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
@@ -11,7 +12,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_ollama import ChatOllama
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import or_, select, text
 
 from app.config import get_settings
 from app.agents.auth import authenticate
@@ -70,11 +71,18 @@ async def upload_document(session: Session, owner: Owner, file: UploadFile = Fil
     data = await file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
         raise HTTPException(status_code=413, detail="File exceeds 5 MiB")
+    digest = hashlib.sha256(data).hexdigest()
     try:
         pages = await run_in_threadpool(extract_pages, filename, data)
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Could not extract a supported document") from exc
-    document = Document(title=filename[:255], source=filename[:2048], content="\n\n".join(page.text for page in pages), owner_id=owner)
+    content = "\n\n".join(page.text for page in pages)
+    # Serialize uploads for an owner, including existing records without file hashes.
+    await session.execute(text('SELECT pg_advisory_xact_lock(hashtextextended(:owner, 2))'), {'owner': owner})
+    duplicate = await session.scalar(select(Document.id).where(Document.owner_id == owner, or_(Document.upload_sha256 == digest, Document.content == content)).limit(1))
+    if duplicate:
+        raise HTTPException(status_code=409, detail='Document already exists')
+    document = Document(title=filename[:255], source=filename[:2048], content=content, owner_id=owner, upload_sha256=digest)
     session.add(document)
     await session.flush()
     session.add_all([SourcePage(document_id=document.id, ordinal=i, page_number=page.number, text=page.text)
