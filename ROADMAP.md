@@ -11,6 +11,8 @@ Develop the project in agreed stages. After each stage, report the outcome and c
 
 ## Current status
 
+- **Manual-testing fixes in progress:** Explicit English/Russian word-count and document requests now take precedence over LLM routing. Tool arguments are extracted from one quotation or after a colon, and an independent word-count check rejects incorrect results. Structured prompts retain Unicode; the displayed plan uses a route-specific description rather than trusting a model paraphrase. Real Qwen3/MCP checks covered two word-count and two document-routing examples; broader intent coverage remains necessary.
+
 - **Preparation and stage 1:** completed; the initial repository setup was published.
 - **Stage 2:** document CRUD, PostgreSQL in Docker Compose, asynchronous SQLAlchemy and asyncpg, configuration, and Alembic migration were implemented and published.
 - **Environment:** Python 3.12.10 in `.venv`; Docker Desktop 4.101.0 and Docker Engine 29.10.1 were available. PostgreSQL 16 passed its healthcheck during the last database stage.

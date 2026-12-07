@@ -61,6 +61,36 @@ async def fake_decision(schema, instruction, data):
     return ReviewDecision(acceptable=True, reason="ok")
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize(("message", "route"), [
+    ('Count the words in "one two three"', 'tool'),
+    ('Сколько слов в тексте «один два три»?', 'tool'),
+    ('What does the uploaded document say about leave?', 'rag'),
+    ('Что сказано о бюджете в загруженном файле?', 'rag'),
+    ('Classify this invoice', 'classification'),
+    ('Классифицируй документ', 'classification'),
+])
+async def test_explicit_routing_does_not_trust_wrong_model(monkeypatch, message, route):
+    monkeypatch.setattr(agent_graph, 'structured_decision', fake_decision)
+    assert (await agent_graph.router_agent({'request': message, 'steps': 0}))['route'] == route
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('message', ['Count words: one two three', 'Посчитай слова в «один два три»'])
+async def test_tool_argument_and_deterministic_review(monkeypatch, message):
+    from types import SimpleNamespace
+    seen = []
+    async def call(name, arguments):
+        seen.append(arguments['text'])
+        return SimpleNamespace(content=[SimpleNamespace(text='3')])
+    monkeypatch.setattr(agent_graph, 'call_local_tool', call)
+    monkeypatch.setattr(agent_graph, 'structured_decision', fake_decision)
+    result = await agent_graph.tool_agent({'request': message, 'steps': 0})
+    assert len(seen[0].split()) == 3
+    assert (await agent_graph.reviewer_agent({'request': message, 'route': 'tool', 'result': result['result'], 'steps': 1}))['status'] == 'completed'
+    assert (await agent_graph.reviewer_agent({'request': message, 'route': 'tool', 'result': '16', 'steps': 1}))['status'] == 'failed'
+
+
 def test_checkpoint_rejects_untrusted_constructor():
     encoded = ormsgpack.packb(["os", "system", {"command": "ignored"}])
     with pytest.raises(ValueError, match="disallowed"):
