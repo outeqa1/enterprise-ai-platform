@@ -54,9 +54,13 @@ it('rejects a pending agent action', async () => {
   expect(JSON.parse(fetcher.mock.calls[1][1].body as string)).toEqual({ approved: false })
 })
 
-it('keeps the visible conversation while streaming independent replies', async () => {
-  const stream = () => new Response('data: {"token":"Hello"}\n\nevent: done\ndata: {}\n\n')
-  vi.stubGlobal('fetch', vi.fn().mockImplementation(stream))
+it('keeps the visible conversation while streaming replies', async () => {
+  const fetcher = vi.fn().mockImplementation((path: string, options?: RequestInit) => {
+    if (path === '/api/conversations' && options?.method === 'POST') return Promise.resolve(new Response(JSON.stringify({ id: 'chat-1', title: 'New chat' })))
+    if (path === '/api/conversations' || path.endsWith('/messages')) return Promise.resolve(new Response('[]'))
+    return Promise.resolve(new Response('data: {"token":"Hello"}\n\nevent: done\ndata: {}\n\n'))
+  })
+  vi.stubGlobal('fetch', fetcher)
   render(<Workspace section="chat" language="en" token="token" />)
   fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'First' } })
   fireEvent.click(screen.getByRole('button', { name: /Send/ }))

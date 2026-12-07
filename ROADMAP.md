@@ -12,6 +12,7 @@ Develop the project in agreed stages. After each stage, report the outcome and c
 ## Current status
 
 - **Manual-testing fixes in progress:** Explicit English/Russian word-count and document requests now take precedence over LLM routing. Tool arguments are extracted from one quotation or after a colon, and an independent word-count check rejects incorrect results. Structured prompts retain Unicode; the displayed plan uses a route-specific description rather than trusting a model paraphrase. Real Qwen3/MCP checks covered two word-count and two document-routing examples; broader intent coverage remains necessary.
+- Conversation storage, owner-scoped create/list/delete and streaming with up to 20 recent context messages were added with migration `0007_conversations`. Navigation keeps the workspace mounted so an ongoing stream can continue; interrupted streams may leave an unanswered user message. Integration checks cover persistence and cross-owner access; UI polish and full end-to-end verification remain in progress.
 
 - **Preparation and stage 1:** completed; the initial repository setup was published.
 - **Stage 2:** document CRUD, PostgreSQL in Docker Compose, asynchronous SQLAlchemy and asyncpg, configuration, and Alembic migration were implemented and published.

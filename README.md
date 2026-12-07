@@ -167,7 +167,7 @@ Compare current versions, resource usage, English/Russian analyzers, retrieval m
 
 ## Frontend
 
-The React/TypeScript interface provides responsive navigation, English/Russian text, light/dark themes, streamed chat, document upload/index/list/edit/delete, source-backed RAG answers, classification and agent approval. The agent view shows the workflow outline and the run status; it is not live per-node telemetry. The chat displays the conversation locally, but each message is sent to the model independently; prior messages are not used as context. Edited documents must be reindexed before they can be searched; the interface provides an Index action. The access token stays in page memory and is cleared when the page is reloaded. Start the backend as documented below, then run in PowerShell from the project root:
+The React/TypeScript interface provides responsive navigation, English/Russian text, light/dark themes, streamed chat, document upload/index/list/edit/delete, source-backed RAG answers, classification and agent approval. The agent view shows the workflow outline and the run status; it is not live per-node telemetry. Conversations and messages are stored in PostgreSQL per owner; up to 20 recent messages are sent as model context. Interrupted generation can leave a user message without a reply. Chat data is not encrypted at rest. Edited documents must be reindexed before they can be searched; the interface provides an Index action. The access token stays in page memory and is cleared when the page is reloaded. Start the backend as documented below, then run in PowerShell from the project root:
 
 ```powershell
 Set-Location frontend

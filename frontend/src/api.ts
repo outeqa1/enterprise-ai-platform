@@ -14,11 +14,11 @@ export function jsonBody(value: unknown): RequestInit {
   return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) }
 }
 
-export async function streamChat(message: string, token: string, onToken: (token: string) => void): Promise<void> {
+export async function streamChat(message: string, token: string, onToken: (token: string) => void, conversationId?: string): Promise<void> {
   const options = jsonBody({ message })
   const headers = new Headers(options.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)
-  const response = await fetch('/api/chat/stream', { ...options, headers })
+  const response = await fetch(conversationId ? `/api/conversations/${conversationId}/stream` : '/api/chat/stream', { ...options, headers })
   if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`)
   const reader = response.body.getReader()
   const decoder = new TextDecoder()

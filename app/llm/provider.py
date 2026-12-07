@@ -52,6 +52,17 @@ class OllamaProvider:
         if not has_content:
             raise ValueError("Model returned no final answer")
 
+    async def stream_history(self, history: list[tuple[str, str]]) -> AsyncIterator[str]:
+        messages = [SystemMessage(content=SYSTEM_PROMPT)]
+        messages.extend(HumanMessage(content=content) if role == 'user' else AIMessage(content=content) for role, content in history)
+        has_content = False
+        async for chunk in self.client.astream(messages, think=True):
+            if isinstance(chunk.content, str) and chunk.content:
+                has_content = True
+                yield chunk.content
+        if not has_content:
+            raise ValueError('Model returned no final answer')
+
     async def structured(self, message: str) -> StructuredResponse:
         model = self.client.with_structured_output(StructuredResponse, method="json_schema")
         result = await model.ainvoke(self.messages(message), think=True)

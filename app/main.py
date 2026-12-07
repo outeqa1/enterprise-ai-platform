@@ -11,6 +11,7 @@ from app.routes import router
 from app.ml.routes import router as classification_router
 from app.nlp.routes import router as nlp_router
 from app.llm.routes import router as chat_router
+from app.llm.conversations import router as conversations_router
 from app.rag.routes import router as rag_router
 from app.agents.routes import router as agents_router
 from app.security import require_access
@@ -26,7 +27,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Enterprise AI Platform", lifespan=lifespan)
 app.middleware("http")(observe_request)
-for protected_router in (router, classification_router, nlp_router, chat_router, rag_router, agents_router):
+for protected_router in (router, classification_router, nlp_router, chat_router, conversations_router, rag_router, agents_router):
     app.include_router(protected_router, dependencies=[Depends(require_access)])
 
 

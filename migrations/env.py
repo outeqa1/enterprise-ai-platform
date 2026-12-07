@@ -13,6 +13,7 @@ from app.database import Base
 from app import models  # noqa: F401: register the model in metadata
 from app.rag import models as rag_models  # noqa: F401: register RAG tables
 from app.agents import models as agent_models  # noqa: F401: register agent memory
+from app.llm import models as llm_models  # noqa: F401: register conversations
 from a2a.server.models import TaskModel
 
 config = context.config
