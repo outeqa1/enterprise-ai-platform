@@ -11,6 +11,8 @@ Develop the project in agreed stages. After each stage, report the outcome and c
 
 ## Current status
 
+- **Portfolio documentation:** The README provides a concise project overview, and detailed setup, architecture, API, model, benchmark, security, testing and limitation guidance is organized under `docs/`. Repository description and topics are prepared for a later confirmed publication.
+
 - **Visual refinement:** Repaired corrupted Russian chat-history labels, moved sign-in and logout to the account dialog, styled document drag-and-drop and empty states, and widened the conversation list. Browser checks passed for all five sections in English and Russian with light and dark themes, plus a mobile viewport. The frontend suite passed 25 tests; six browser scenarios passed with the existing local model.
 
 - **Publication stability checks:** Thinking mode has an accessible localized switch, chat actions use modal dialogs, and section messages are isolated. Real RAG indexing/search, MCP calls and agent completions were observed in Prometheus and through Grafana's datasource. Full Python, frontend and browser checks were repeated before publication; model quality and local security limitations remain unchanged.
