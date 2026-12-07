@@ -55,8 +55,9 @@ for (const scenario of [
     await page.getByRole('button', { name: scenario.language === 'Russian' ? 'Установить токен' : 'Set token' }).click()
     await page.getByLabel(scenario.input).fill(scenario.prompt)
     await page.getByRole('button', { name: scenario.send }).click()
-    await expect(page.locator('.answer p')).not.toBeEmpty({ timeout: 150_000 })
-    await expect(page.getByRole('button', { name: scenario.send })).toBeEnabled({ timeout: 150_000 })
+    await expect(page.locator('.answer p').last()).not.toBeEmpty({ timeout: 150_000 })
+    await expect(page.getByLabel(scenario.input)).toHaveValue('', { timeout: 150_000 })
+    await expect(page.getByRole('button', { name: scenario.send })).toBeDisabled()
   })
 }
 
@@ -74,6 +75,7 @@ test('classifies a document and completes an agent approval', async ({ page }) =
   await page.getByLabel('Message').fill('Classify this document: The finance team approved invoice payment.')
   await page.getByRole('button', { name: /Send/ }).click()
   await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible({ timeout: 120_000 })
+  await expect(page.getByRole('list', { name: 'Agent workflow outline' })).toBeVisible()
   await page.getByRole('button', { name: 'Approve' }).click()
   await expect(page.locator('.run')).toContainText('completed', { timeout: 120_000 })
 })

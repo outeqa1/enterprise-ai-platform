@@ -8,6 +8,7 @@ export function Workspace({ section, language, token }: Props) {
   const ru = language === 'ru'
   const [text, setText] = useState('')
   const [answer, setAnswer] = useState('')
+  const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; text: string }[]>([])
   const [sources, setSources] = useState<Source[]>([])
   const [documents, setDocuments] = useState<DocumentItem[]>([])
   const [editing, setEditing] = useState<DocumentItem | null>(null)
@@ -27,7 +28,11 @@ export function Workspace({ section, language, token }: Props) {
     if (!text.trim()) return
     await runAction(async () => {
       setAnswer(''); setSources([])
-      if (section === 'chat') await streamChat(text, token, part => setAnswer(previous => previous + part))
+      if (section === 'chat') {
+        setMessages(previous => [...previous, { role: 'user', text }, { role: 'assistant', text: '' }])
+        await streamChat(text, token, part => setMessages(previous => previous.map((message, index) => index === previous.length - 1 ? { ...message, text: message.text + part } : message)))
+        setText('')
+      }
       if (section === 'classification') setAnswer((await request<{ label: string }>('/classification', token, jsonBody({ text }))).label)
       if (section === 'rag') {
         const result = await request<{ answer: string; sources: Source[] }>('/rag/ask', token, jsonBody({ query: text }))
@@ -65,9 +70,11 @@ export function Workspace({ section, language, token }: Props) {
       {editing && <form onSubmit={event => void saveEdit(event)}><label htmlFor="edit-title">{ru ? 'Название' : 'Title'}</label><input id="edit-title" value={editing.title} maxLength={255} required onChange={event => setEditing({ ...editing, title: event.target.value })} /><label htmlFor="edit-content">{ru ? 'Содержимое' : 'Content'}</label><textarea id="edit-content" value={editing.content} maxLength={200000} required onChange={event => setEditing({ ...editing, content: event.target.value })} /><p className="notice">{ru ? 'После сохранения повторно индексируйте документ для поиска.' : 'After saving, reindex the document to make it searchable.'}</p><div className="action-row"><button disabled={busy}>{ru ? 'Сохранить' : 'Save'}</button><button type="button" onClick={() => setEditing(null)}>{ru ? 'Отмена' : 'Cancel'}</button></div></form>}
     </> : <>
       <form onSubmit={event => void submit(event)}><label htmlFor="workspace-input">{section === 'classification' ? (ru ? 'Текст документа' : 'Document text') : (ru ? 'Сообщение' : 'Message')}</label><textarea id="workspace-input" value={text} onChange={event => setText(event.target.value)} maxLength={section === 'classification' ? 20000 : 2000} placeholder={ru ? 'Введите текст...' : 'Enter text...'} /><button disabled={busy || !text.trim() || (requiresToken && !token)}>{busy ? (ru ? 'Выполняется…' : 'Working…') : (ru ? 'Отправить' : 'Send')} ↗</button></form>
+      {section === 'chat' && <p className="notice">{ru ? 'Модель обрабатывает каждое сообщение отдельно.' : 'Each message is processed independently by the model.'}</p>}
+      {messages.map((message, index) => <div className="answer" aria-live={message.role === 'assistant' ? 'polite' : undefined} key={index}><strong>{message.role === 'user' ? (ru ? 'Вы' : 'You') : (ru ? 'Ассистент' : 'Assistant')}</strong><p>{message.text}</p></div>)}
       {answer && <div className="answer" aria-live="polite"><strong>{ru ? 'Ответ' : 'Answer'}</strong><p>{answer}</p></div>}
       {sources.length > 0 && <div className="sources"><strong>{ru ? 'Источники' : 'Sources'}</strong>{sources.map(source => <p key={source.reference}>[{source.reference}] {source.title}{source.page !== null ? ` · ${ru ? 'стр.' : 'page'} ${source.page}` : ''}{source.quotes.map(quote => <q key={quote}>{quote}</q>)}</p>)}</div>}
-      {run && <div className="run"><strong>{ru ? 'Задача агента' : 'Agent run'} · {run.status}</strong><p>{run.approval?.route} {run.approval?.plan || run.result || run.error}</p>{run.status === 'awaiting_approval' && <div className="action-row"><button disabled={busy} onClick={() => void approve(true)}>{ru ? 'Подтвердить' : 'Approve'}</button><button disabled={busy} onClick={() => void approve(false)}>{ru ? 'Отклонить' : 'Reject'}</button></div>}</div>}
+      {run && <div className="run"><strong>{ru ? 'Задача агента' : 'Agent run'} · {run.status}</strong><p>{run.approval?.route} {run.approval?.plan || run.result || run.error}</p><ol className="agent-steps" aria-label={ru ? 'Схема работы агентов' : 'Agent workflow outline'}><li>Router</li><li>Planner</li><li>{ru ? 'Подтверждение' : 'Approval'}</li><li>{run.approval?.route || (ru ? 'Агент' : 'Agent')}</li><li>Reviewer</li></ol><p className="notice">{ru ? 'Это схема маршрута; текущий статус указан выше.' : 'This is a workflow outline; the current status is shown above.'}</p>{run.status === 'awaiting_approval' && <div className="action-row"><button disabled={busy} onClick={() => void approve(true)}>{ru ? 'Подтвердить' : 'Approve'}</button><button disabled={busy} onClick={() => void approve(false)}>{ru ? 'Отклонить' : 'Reject'}</button></div>}</div>}
     </>}
     {error && <p className="error" role="alert">{ru ? 'Ошибка запроса' : 'Request error'}: {error}</p>}
   </div>
