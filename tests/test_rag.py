@@ -44,6 +44,21 @@ def test_extraction_and_chunking() -> None:
     assert split_pages([Page("Hello world. " * 30, 3)], 32, 4)[0].number == 3
 
 
+def test_chunking_does_not_load_nltk_corpora(monkeypatch: pytest.MonkeyPatch) -> None:
+    from llama_index.core.utils import globals_helper
+
+    def unexpected_nltk_access() -> None:
+        raise AssertionError("Chunking must not load NLTK corpora")
+
+    monkeypatch.setattr(globals_helper, "_punkt_tokenizer", None)
+    monkeypatch.setattr(globals_helper, "_stopwords", None)
+    monkeypatch.setattr(globals_helper, "wait_for_nltk_check", unexpected_nltk_access)
+    pages = [Page("Invoice approved. Payment is due!", 1),
+             Page("Счёт утверждён. Оплата ожидается!", 2)]
+    chunks = split_pages(pages, 32, 4)
+    assert [(chunk.text, chunk.number) for chunk in chunks] == [(page.text, page.number) for page in pages]
+
+
 def test_pdf_page_number() -> None:
     writer = PdfWriter()
     page = writer.add_blank_page(width=200, height=200)

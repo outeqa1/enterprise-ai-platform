@@ -83,7 +83,8 @@ Users upload English or Russian documents. The platform prepares and indexes the
 - Add an English/Russian React frontend with chat, documents, RAG, classification and agent approval.
 - Add container builds, CI, linting, security scanning, monitoring and integration/end-to-end checks.
 - A clean local clone of `c5a21bc` passed frontend installation and tests, Docker builds, all database migrations, authenticated CRUD and A2A card checks. The repeatable command and scope are documented in README. Containerized model inference was not exercised by this smoke test.
-- The eight requested sub-stages have local implementations and commits. GitHub Actions has not run remotely. Static bearer tokens, process-local rate limiting, limited static-analysis coverage, stateless model calls and the agent workflow outline are documented limitations; no production-readiness claim is made.
+- The eight requested sub-stages have implementations and commits. Static bearer tokens, process-local rate limiting, limited static-analysis coverage, stateless model calls and the agent workflow outline are documented limitations; no production-readiness claim is made.
+- The first published CI run passed the frontend and browser jobs but failed Python chunking because NLTK refused the LlamaIndex bundled corpus directory permissions. Chunking now supplies a bilingual punctuation-based sentence splitter and does not load NLTK corpora; abbreviations can yield imperfect boundaries. The fix has a regression test and requires a new CI run.
 - Improve error handling, observability, configuration, and tests; consider authentication and access control for the chosen scenario.
 - Prepare CI, an architecture diagram, setup instructions, a demonstration, and a GitHub description of decisions and limitations.
 - **Done when:** checks pass in the documented environment and a new developer can reproduce the demonstration.

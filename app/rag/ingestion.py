@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
+import re
 
 from docx import Document as DocxDocument
 from docx.table import Table
@@ -43,5 +44,11 @@ def extract_pages(filename: str, data: bytes) -> list[Page]:
 def split_pages(pages: list[Page], chunk_size: int, overlap: int) -> list[Page]:
     if not 0 <= overlap < chunk_size:
         raise ValueError("Overlap must be smaller than chunk size")
-    splitter = SentenceSplitter(chunk_size=chunk_size, chunk_overlap=overlap)
+    # Supply a bilingual sentence boundary function so LlamaIndex does not load
+    # NLTK corpora or download data at request time.
+    splitter = SentenceSplitter(
+        chunk_size=chunk_size,
+        chunk_overlap=overlap,
+        chunking_tokenizer_fn=lambda value: re.split(r"(?<=[.!?…])(?=\s|$)", value),
+    )
     return [Page(chunk, page.number) for page in pages for chunk in splitter.split_text(page.text) if chunk.strip()]
