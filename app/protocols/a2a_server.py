@@ -26,6 +26,8 @@ from app.agents.auth import authenticate
 from app.database import get_engine
 from app.protocols.mcp_client import call_local_tool
 from app.protocols.task_store import OwnerSafeTaskStore
+from app.security import limiter
+from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +54,7 @@ class AuthenticationMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
         try:
             request.state.owner = authenticate(request.headers.get("authorization"))
+            limiter.check(request.state.owner, get_settings().request_limit_per_minute)
         except HTTPException as exc:
             return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
         return await call_next(request)

@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
 
 
 class Settings(BaseSettings):
@@ -16,6 +17,7 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://127.0.0.1:6333"
     reranker_model_path: str = ""
     agent_users_json: str = "{}"
+    request_limit_per_minute: int = Field(default=120, ge=1, le=10000)
 
 
 @lru_cache

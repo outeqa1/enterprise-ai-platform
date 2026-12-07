@@ -22,7 +22,7 @@ describe('API client', () => {
     } })
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body)))
     let answer = ''
-    await streamChat('Hi', token => { answer += token })
+    await streamChat('Hi', 'test-token', token => { answer += token })
     expect(answer).toBe('Hello')
   })
 })

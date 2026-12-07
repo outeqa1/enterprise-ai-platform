@@ -14,7 +14,7 @@ export function Workspace({ section, language, token }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [file, setFile] = useState<File | null>(null)
-  const requiresToken = section === 'documents' || section === 'rag' || section === 'agents'
+  const requiresToken = true
 
   async function runAction(action: () => Promise<void>) {
     setBusy(true); setError('')
@@ -26,7 +26,7 @@ export function Workspace({ section, language, token }: Props) {
     if (!text.trim()) return
     await runAction(async () => {
       setAnswer(''); setSources([])
-      if (section === 'chat') await streamChat(text, part => setAnswer(previous => previous + part))
+      if (section === 'chat') await streamChat(text, token, part => setAnswer(previous => previous + part))
       if (section === 'classification') setAnswer((await request<{ label: string }>('/classification', token, jsonBody({ text }))).label)
       if (section === 'rag') {
         const result = await request<{ answer: string; sources: Source[] }>('/rag/ask', token, jsonBody({ query: text }))
