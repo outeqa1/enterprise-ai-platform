@@ -11,6 +11,8 @@ Develop the project in agreed stages. After each stage, report the outcome and c
 
 ## Current status
 
+- **Publication stability checks:** Thinking mode has an accessible localized switch, chat actions use modal dialogs, and section messages are isolated. Real RAG indexing/search, MCP calls and agent completions were observed in Prometheus and through Grafana's datasource. Full Python, frontend and browser checks were repeated before publication; model quality and local security limitations remain unchanged.
+
 - **Workspace improvements implemented locally:** Local browser login issues an eight-hour revocable HttpOnly SameSite session; language and theme preferences are stored without credentials. Sessions are per process and reset on backend restart. Security checks cover expiry, logout and cross-origin rejection. The checks passed 60 Python tests, 16 frontend tests and five browser E2E scenarios with Qwen3; the runtime dashboard and Prometheus scrape were checked with real operations.
 - Chat history, automatic titles, rename/delete confirmation, separate drafts, Markdown/LaTeX rendering, copying and generation cancellation were added. Tagged reasoning remains buffered instead of streamed incrementally because a late unmatched closing tag can identify earlier text as reasoning. Grafana panels use backend HTTP and measured operation metrics; A2A runs in a separate unscripted process and is not represented in the backend scrape.
 

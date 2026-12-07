@@ -8,11 +8,41 @@ import { jsonBody, request, streamChat, type AgentRun, type DocumentItem, type S
 
 type Section = 'chat' | 'documents' | 'rag' | 'classification' | 'agents'
 type Props = { section: Section; language: 'en' | 'ru'; token: string }
+type ChatModal = { kind: 'rename' | 'delete'; id: string; title: string }
+
+function ChatDialog({ modal, ru, busy, close, confirm }: { modal: ChatModal; ru: boolean; busy: boolean; close: () => void; confirm: (value: string) => void }) {
+  const [value, setValue] = useState(modal.title)
+  const dialog = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null
+    dialog.current?.querySelector<HTMLElement>(modal.kind === 'rename' ? 'input' : 'button')?.focus()
+    return () => previous?.focus()
+  }, [modal.kind])
+  return <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !busy) close() }}>
+    <div className="chat-modal" ref={dialog} role="dialog" aria-modal="true" aria-labelledby="chat-dialog-title" onKeyDown={event => {
+      if (event.key === 'Escape' && !busy) { event.preventDefault(); close() }
+      if (event.key === 'Tab') {
+        const items = [...(dialog.current?.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)') || [])]
+        if (items.length && event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items[items.length - 1].focus() }
+        else if (items.length && !event.shiftKey && document.activeElement === items[items.length - 1]) { event.preventDefault(); items[0].focus() }
+      }
+    }}>
+      <h2 id="chat-dialog-title">{modal.kind === 'rename' ? (ru ? 'Переименовать диалог' : 'Rename conversation') : (ru ? 'Удалить диалог?' : 'Delete conversation?')}</h2>
+      <p>{modal.kind === 'delete' ? (ru ? `Диалог «${modal.title}» и его сообщения будут удалены.` : `“${modal.title}” and its messages will be deleted.`) : (ru ? 'Введите новое название диалога.' : 'Enter a new conversation title.')}</p>
+      <form onSubmit={event => { event.preventDefault(); if (!busy && (modal.kind === 'delete' || value.trim())) confirm(value.trim()) }}>
+        {modal.kind === 'rename' && <><label htmlFor="chat-title">{ru ? 'Название' : 'Title'}</label><input id="chat-title" value={value} maxLength={200} required onChange={event => setValue(event.target.value)} /></>}
+        <div className="modal-actions"><button type="button" disabled={busy} onClick={close}>{ru ? 'Отмена' : 'Cancel'}</button><button type="submit" disabled={busy || (modal.kind === 'rename' && !value.trim())}>{modal.kind === 'rename' ? (ru ? 'Сохранить' : 'Save') : (ru ? 'Удалить' : 'Delete')}</button></div>
+      </form>
+    </div>
+  </div>
+}
 
 export function Workspace({ section, language, token }: Props) {
   const ru = language === 'ru'
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const [answer, setAnswer] = useState('')
+  const [answers, setAnswers] = useState<Partial<Record<Section, string>>>({})
+  const answer = answers[section] || ''
+  const setAnswer = (value: string) => setAnswers(previous => ({ ...previous, [section]: value }))
   const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; text: string }[]>([])
   const [chats, setChats] = useState<{ id: string; title: string }[]>([])
   const [chatId, setChatId] = useState('')
@@ -22,14 +52,21 @@ export function Workspace({ section, language, token }: Props) {
   const abort = useRef<AbortController | null>(null)
   const lastMessage = useRef<HTMLDivElement | null>(null)
   const [thinking, setThinking] = useState(false)
-  const [sources, setSources] = useState<Source[]>([])
+  const [sectionSources, setSectionSources] = useState<Partial<Record<Section, Source[]>>>({})
+  const sources = sectionSources[section] || []
+  const setSources = (value: Source[]) => setSectionSources(previous => ({ ...previous, [section]: value }))
   const [documents, setDocuments] = useState<DocumentItem[]>([])
   const [editing, setEditing] = useState<DocumentItem | null>(null)
   const [run, setRun] = useState<AgentRun | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [errors, setErrors] = useState<Partial<Record<Section, string>>>({})
+  const error = errors[section] || ''
+  const setError = (value: string) => setErrors(previous => ({ ...previous, [section]: value }))
   const [file, setFile] = useState<File | null>(null)
-  const [notice, setNotice] = useState('')
+  const [notices, setNotices] = useState<Partial<Record<Section, string>>>({})
+  const notice = notices[section] || ''
+  const setNotice = (value: string) => setNotices(previous => ({ ...previous, [section]: value }))
+  const [modal, setModal] = useState<ChatModal | null>(null)
   const [indexStatus, setIndexStatus] = useState<Record<string, string>>({})
   const requiresToken = true
 
@@ -138,8 +175,13 @@ export function Workspace({ section, language, token }: Props) {
 
   return <div className="workspace">
     {requiresToken && !token && <p className="notice">{ru ? 'Введите токен доступа вверху страницы.' : 'Enter an access token at the top of the page.'}</p>}
-    {section === 'chat' && <aside className="chat-history" aria-label={ru ? 'История диалогов' : 'Chat history'}><div className="action-row"><strong>{ru ? 'Диалоги' : 'Chats'}</strong><button disabled={!token || busy} onClick={() => void runAction(async () => { await createChat() })}>{ru ? 'Новый чат' : 'New chat'}</button></div><ul>{chats.map(chat => <li key={chat.id}><button aria-current={chat.id === chatId ? 'true' : undefined} disabled={busy} onClick={() => void runAction(() => selectChat(chat.id))}>{chat.title}</button><button disabled={busy} aria-label={`${ru ? 'Переименовать' : 'Rename'} ${chat.title}`} onClick={() => { const title = window.prompt(ru ? 'Новое название:' : 'New title:', chat.title)?.trim(); if (title) void runAction(async () => { const updated = await request<{ id: string; title: string }>(`/conversations/${chat.id}`, token, { ...jsonBody({ title }), method: 'PATCH' }); setChats(previous => previous.map(item => item.id === chat.id ? updated : item)) }) }}>✎</button><button disabled={busy} aria-label={`${ru ? 'Удалить' : 'Delete'} ${chat.title}`} onClick={() => { if (window.confirm(ru ? 'Удалить этот чат?' : 'Delete this chat?')) void runAction(async () => { await request(`/conversations/${chat.id}`, token, { method: 'DELETE' }); setChats(previous => previous.filter(item => item.id !== chat.id)); if (chat.id === chatId) await selectChat('') }) }}>×</button></li>)}</ul></aside>}
-    {section === 'chat' && <label><input type="checkbox" checked={thinking} disabled={busy} onChange={event => setThinking(event.target.checked)} /> {ru ? 'Режим размышления' : 'Thinking mode'}</label>}
+    {section === 'chat' && <aside className="chat-history" aria-label={ru ? '??????? ????????' : 'Chat history'}><div className="action-row"><strong>{ru ? '???????' : 'Chats'}</strong><button disabled={!token || busy} onClick={() => void runAction(async () => { await createChat() })}>{ru ? '????? ???' : 'New chat'}</button></div><ul>{chats.map(chat => <li key={chat.id}><button className="chat-title" title={chat.title} aria-current={chat.id === chatId ? 'true' : undefined} disabled={busy} onClick={() => void runAction(() => selectChat(chat.id))}>{chat.title}</button><button className="chat-icon-button" disabled={busy} aria-label={`${ru ? '?????????????' : 'Rename'} ${chat.title}`} onClick={() => setModal({ kind: 'rename', ...chat })}>?</button><button className="chat-icon-button" disabled={busy} aria-label={`${ru ? '???????' : 'Delete'} ${chat.title}`} onClick={() => setModal({ kind: 'delete', ...chat })}>?</button></li>)}</ul></aside>}
+    {section === 'chat' && modal && <ChatDialog modal={modal} ru={ru} busy={busy} close={() => setModal(null)} confirm={value => void runAction(async () => { if (modal.kind === 'rename') { const updated = await request<{ id: string; title: string }>(`/conversations/${modal.id}`, token, { ...jsonBody({ title: value }), method: 'PATCH' }); setChats(previous => previous.map(item => item.id === modal.id ? updated : item)) } else { await request(`/conversations/${modal.id}`, token, { method: 'DELETE' }); setChats(previous => previous.filter(item => item.id !== modal.id)); if (modal.id === chatId) await selectChat('') } setModal(null) })} />}
+    {section === 'chat' && <div className={`thinking-control ${thinking ? 'is-active' : ''}`}>
+      <span className="thinking-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5a3.2 3.2 0 0 0-6.1 1.5 3.5 3.5 0 0 0-1 6.7 3.6 3.6 0 0 0 3.4 5.3A3 3 0 0 0 12 20M12 5a3.2 3.2 0 0 1 6.1 1.5 3.5 3.5 0 0 1 1 6.7 3.6 3.6 0 0 1-3.4 5.3A3 3 0 0 1 12 20V5Z"/><path d="M8 9a2.5 2.5 0 0 0 2 2.5M6.5 14a3 3 0 0 1 3-1M16 9a2.5 2.5 0 0 1-2 2.5M17.5 14a3 3 0 0 0-3-1"/></svg></span>
+      <span className="thinking-copy"><span className="thinking-title" id="thinking-label">{ru ? 'Режим размышления' : 'Thinking mode'}</span><span id="thinking-description" className="thinking-description">{thinking ? (ru ? 'Более подробное обдумывание ответа' : 'More deliberate responses') : (ru ? 'Быстрые ответы без размышлений' : 'Faster responses without extended reasoning')}</span></span>
+      <label className="thinking-switch"><input type="checkbox" role="switch" aria-labelledby="thinking-label" aria-describedby="thinking-description" checked={thinking} disabled={busy} onChange={event => setThinking(event.target.checked)} /><span className="thinking-track" aria-hidden="true"><span /></span></label>
+    </div>}
     {section === 'chat' && notice && <p className="notice" role="status">{notice}</p>}
     {section === 'chat' && busy && <p className="notice" role="status">{ru ? 'Генерация ответа…' : 'Generating response…'}</p>}
     {section === 'documents' ? <>

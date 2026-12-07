@@ -41,10 +41,61 @@ it('keeps independent drafts when switching sections', () => {
 it('does not delete a chat without confirmation', async () => {
   const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify([{ id: '1', title: 'Saved chat' }])))
   vi.stubGlobal('fetch', fetcher)
-  vi.stubGlobal('confirm', vi.fn().mockReturnValue(false))
   render(<Workspace section="chat" language="en" token="token" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Delete Saved chat' }))
+  expect(screen.getByRole('dialog', { name: 'Delete conversation?' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(fetcher).toHaveBeenCalledTimes(1)
+})
+
+it('renames a conversation through an accessible dialog and closes with Escape', async () => {
+  const fetcher = vi.fn().mockImplementation((_path: string, options?: RequestInit) => {
+    if (options?.method === 'PATCH') return Promise.resolve(new Response(JSON.stringify({ id: '1', title: 'New title' })))
+    return Promise.resolve(new Response(JSON.stringify([{ id: '1', title: 'Saved chat' }])))
+  })
+  vi.stubGlobal('fetch', fetcher)
+  render(<Workspace section="chat" language="en" token="token" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Rename Saved chat' }))
+  const dialog = screen.getByRole('dialog', { name: 'Rename conversation' })
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Rename Saved chat' }))
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'New title' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('button', { name: 'New title' })).toBeTruthy()
+})
+
+it('isolates document upload errors when switching sections', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 409 })))
+  const { rerender } = render(<Workspace section="documents" language="en" token="token" />)
+  fireEvent.change(screen.getByLabelText('File'), { target: { files: [new File(['x'], 'x.txt')] } })
+  fireEvent.click(screen.getByRole('button', { name: 'Upload and index' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('Document already exists')
+  rerender(<Workspace section="chat" language="en" token="token" />)
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('keeps late upload errors in documents after navigation', async () => {
+  let finish!: (response: Response) => void
+  vi.stubGlobal('fetch', vi.fn().mockImplementation((path: string) => path === '/api/rag/documents' ? new Promise<Response>(resolve => { finish = resolve }) : Promise.resolve(new Response('[]'))))
+  const { rerender } = render(<Workspace section="documents" language="en" token="token" />)
+  fireEvent.change(screen.getByLabelText('File'), { target: { files: [new File(['x'], 'x.txt')] } })
+  fireEvent.click(screen.getByRole('button', { name: 'Upload and index' }))
+  rerender(<Workspace section="chat" language="en" token="token" />)
+  finish(new Response('{}', { status: 409 }))
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  rerender(<Workspace section="documents" language="en" token="token" />)
+  expect((await screen.findByRole('alert')).textContent).toContain('Document already exists')
+})
+
+it('supports thinking mode using the keyboard-accessible switch', () => {
+  render(<Workspace section="chat" language="en" token="" />)
+  const toggle = screen.getByRole('switch', { name: 'Thinking mode' }) as HTMLInputElement
+  expect(toggle.checked).toBe(false)
+  expect(screen.getByText('Faster responses without extended reasoning')).toBeTruthy()
+  fireEvent.click(toggle)
+  expect(toggle.checked).toBe(true)
+  expect(screen.getByText('More deliberate responses')).toBeTruthy()
 })
 
 it('shows duplicate upload error and does not index the duplicate', async () => {

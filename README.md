@@ -30,6 +30,8 @@ The browser exchanges its access token for an eight-hour HttpOnly, SameSite=Stri
 
 The chat history panel supports creating, selecting, renaming and deleting conversations, with a confirmation before deletion. The first message supplies a default title. Drafts are separate per section and conversation while the page remains open. Generation may be canceled; an interrupted user message can remain without a reply. Model responses support Markdown, GFM tables and KaTeX through `react-markdown`, `remark-gfm`, `remark-math` and `rehype-katex`; raw HTML is not rendered and KaTeX trust is disabled. Genuine incremental text streaming remains disabled because an orphan closing reasoning tag can arrive after arbitrary earlier text; buffering is retained to prevent that prefix from leaking.
 
+Thinking mode uses a keyboard-accessible switch with English and Russian descriptions. Chat rename and deletion use accessible modal dialogs, and operation messages remain scoped to their original workspace section.
+
 ## Windows setup
 
 Use Python 3.12, Git, Docker Desktop with Linux containers, VS Code, and PowerShell. Run commands from the repository root:
