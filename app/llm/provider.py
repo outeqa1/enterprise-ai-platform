@@ -56,7 +56,7 @@ class OllamaProvider:
         messages = [SystemMessage(content=SYSTEM_PROMPT)]
         messages.extend(HumanMessage(content=content) if role == 'user' else AIMessage(content=content) for role, content in history)
         has_content = False
-        async for chunk in self.client.astream(messages, think=True):
+        async for chunk in self.client.astream(messages, think=False):
             if isinstance(chunk.content, str) and chunk.content:
                 has_content = True
                 yield chunk.content

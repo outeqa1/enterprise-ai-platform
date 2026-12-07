@@ -1,5 +1,6 @@
 """Owner-scoped conversation persistence and streamed responses."""
 import json
+import logging
 from typing import Annotated
 from uuid import UUID
 
@@ -15,6 +16,7 @@ from app.llm.models import Conversation, ConversationMessage
 from app.llm.routes import get_provider
 
 router = APIRouter(prefix='/conversations', tags=['conversations'])
+logger = logging.getLogger(__name__)
 Owner = Annotated[str, Depends(authenticate)]
 Session = Annotated[AsyncSession, Depends(get_session)]
 
@@ -87,7 +89,8 @@ async def stream_conversation(conversation_id: UUID, body: SendMessage, owner: O
                     db.add(ConversationMessage(conversation_id=conversation_id, role='assistant', content=''.join(parts)))
                     await db.commit()
                     yield 'event: done\ndata: {}\n\n'
-            except Exception:
+            except Exception as exc:
+                logger.warning('Conversation generation failed: %s', type(exc).__name__)
                 yield 'event: error\ndata: {"detail":"Generation failed"}\n\n'
 
     return StreamingResponse(events(), media_type='text/event-stream')
