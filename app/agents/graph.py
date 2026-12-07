@@ -4,8 +4,10 @@ import asyncio
 import json
 import logging
 import re
+import inspect
+import operator
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Annotated, Literal, TypedDict
 
 from fastapi.concurrency import run_in_threadpool
 from langgraph.checkpoint.memory import MemorySaver
@@ -40,6 +42,7 @@ class AgentState(TypedDict, total=False):
     error: str
     steps: int
     memory_notes: list[str]
+    events: Annotated[list[str], operator.add]
 
 
 class RoutingDecision(BaseModel):
@@ -100,7 +103,9 @@ def word_count_target(request: str) -> str | None:
         return None
     if ":" in request:
         return request.split(":", 1)[1].strip() or None
-    return None
+    if re.search(r'\b(?:count|words?|how many)\b|посчита|подсчита|сосчита|сколько|слов', request.casefold()):
+        return None
+    return request.strip() or None
 
 
 async def router_agent(state: AgentState) -> dict:
@@ -187,6 +192,10 @@ async def reviewer_agent(state: AgentState) -> dict:
         target = word_count_target(state["request"])
         if target is None or result != str(len(target.split())):
             return {"status": "failed", "error": "Reviewer rejected an incorrect word count", "steps": state["steps"] + 1}
+    if state.get("route") == "classification" and result not in {'finance', 'hr', 'it'}:
+        return {"status": "failed", "error": "Reviewer rejected an invalid category", "steps": state["steps"] + 1}
+    if state.get("route") == "rag" and not state.get("sources") and not result.startswith(('Insufficient context', 'Insufficient verifiable citations')):
+        return {"status": "failed", "error": "Reviewer rejected an answer without sources", "steps": state["steps"] + 1}
     try:
         instruction = ("Validate classification output: accept if result is one of finance, hr, it."
                        if state.get("route") == "classification" else
@@ -197,7 +206,7 @@ async def reviewer_agent(state: AgentState) -> dict:
                                            {"request": state["request"], "route": state.get("route"), "result": result, "expected_word_count": len(word_count_target(state["request"]).split()) if state.get("route") == "tool" and word_count_target(state["request"]) is not None else None, "sources": state.get("sources", []),
                                             "memory": state.get("memory_notes", [])})
         if not review.acceptable:
-            return {"status": "failed", "error": "Reviewer rejected the result", "steps": state["steps"] + 1}
+            logger.warning("Model reviewer disagreed with deterministic checks")
     except Exception:
         logger.warning("Using rule-based reviewer fallback")
     return {"status": "completed", "steps": state["steps"] + 1}
@@ -216,7 +225,12 @@ def build_graph(checkpointer=None):
     for name, node in (("router", router_agent), ("planner", planner_agent), ("approval", approval_node),
                        ("rag", rag_agent), ("classification", classification_agent), ("tool", tool_agent),
                        ("reviewer", reviewer_agent), ("rejected", rejected)):
-        workflow.add_node(name, node)
+        async def record_node(state, operation=node, stage=name):
+            result = operation(state)
+            if inspect.isawaitable(result):
+                result = await result
+            return {**result, 'events': [stage]}
+        workflow.add_node(name, record_node)
     workflow.add_edge(START, "router")
     workflow.add_edge("router", "planner")
     workflow.add_edge("planner", "approval")

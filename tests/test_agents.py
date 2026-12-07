@@ -91,6 +91,16 @@ async def test_tool_argument_and_deterministic_review(monkeypatch, message):
     assert (await agent_graph.reviewer_agent({'request': message, 'route': 'tool', 'result': '16', 'steps': 1}))['status'] == 'failed'
 
 
+@pytest.mark.anyio
+async def test_review_handles_unreliable_model_and_missing_sources(monkeypatch):
+    async def wrong_review(*args, **kwargs):
+        return ReviewDecision(acceptable=False, reason='incorrect model judgment')
+    monkeypatch.setattr(agent_graph, 'structured_decision', wrong_review)
+    cited = {'request': 'What is in the document?', 'route': 'rag', 'result': 'Budget is 5400 [1]', 'sources': [{'quotes': ['Budget is 5400']}], 'steps': 1}
+    assert (await agent_graph.reviewer_agent(cited))['status'] == 'completed'
+    assert (await agent_graph.reviewer_agent({**cited, 'sources': []}))['status'] == 'failed'
+
+
 def test_checkpoint_rejects_untrusted_constructor():
     encoded = ormsgpack.packb(["os", "system", {"command": "ignored"}])
     with pytest.raises(ValueError, match="disallowed"):
@@ -141,6 +151,7 @@ async def test_auth_checkpoint_restart_memory_and_isolation(agent_env, monkeypat
             assert response.status_code == 200, response.text
             data = response.json()
             assert data["status"] == "awaiting_approval"
+            assert data['events'] == ['router', 'planner']
             assert any("Use concise replies" in item.get("memory", []) for item in observed)
             thread_id = data["thread_id"]
             assert (await client.get(f"/agents/runs/{thread_id}", headers=HEAD_B)).status_code == 404
@@ -155,6 +166,7 @@ async def test_auth_checkpoint_restart_memory_and_isolation(agent_env, monkeypat
             result = await client.post(f"/agents/runs/{thread_id}/resume", headers=HEAD_A, json={"approved": True})
             assert result.status_code == 200, result.text
             assert result.json()["status"] == "completed"
+            assert result.json()['events'] == ['router', 'planner', 'approval', 'classification', 'reviewer']
             assert result.json()["result"] == "finance"
             restored = await client.get(f"/agents/runs/{thread_id}", headers=HEAD_A)
             assert restored.json()["status"] == "completed"
