@@ -275,3 +275,26 @@ def test_long_russian_sentence_with_final_punctuation_splits_without_recursion()
     chunks = split_pages([Page(text, None)], 32, 4)
     assert len(chunks) > 1
     assert all(chunk.text for chunk in chunks)
+
+
+def test_grounding_rejects_repeated_questions_and_unsupported_numbers() -> None:
+    from app.rag.grounding import GroundedClaim, GroundedResponse, validate_claims
+    results = [{'text': 'The approved budget is USD 120,000 for 2026.'}]
+    question = 'What is the approved budget?'
+    claims = GroundedResponse(claims=[
+        GroundedClaim(claim=question, reference=1, quote='The approved budget is USD 120,000'),
+        GroundedClaim(claim='The budget is USD 150,000.', reference=1, quote='The approved budget is USD 120,000'),
+        GroundedClaim(claim='The budget is USD 120,000.', reference=1, quote='The approved budget is USD 120,000'),
+    ])
+    assert [item.claim for item in validate_claims(claims, results, question)] == ['The budget is USD 120,000.']
+
+
+def test_group_claims_preserves_numbers_negation_and_all_references() -> None:
+    from app.rag.grounding import GroundedClaim, group_claims
+    claims = [GroundedClaim(claim=text, reference=i + 1, quote='An exact supporting quotation') for i, text in enumerate([
+        'The budget is 120000 USD.', 'The approved budget is 120000 USD.',
+        'The budget is 150000 USD.', 'The budget is not 120000 USD.',
+    ])]
+    similarity = [[1.0 for _ in claims] for _ in claims]
+    grouped = group_claims(claims, similarity)
+    assert [[claim.reference for claim in group] for group in grouped] == [[1, 2], [3], [4]]

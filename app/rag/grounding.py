@@ -24,14 +24,48 @@ def filter_injection(results: list[dict]) -> list[dict]:
     return [item for item in results if not INJECTION.search(item["text"])]
 
 
-def validate_claims(response: GroundedResponse, results: list[dict]) -> list[GroundedClaim]:
+def numeric_values(value: str) -> set[str]:
+    """Extract normalized digit sequences without merging separate numbers."""
+    return {re.sub(r"[\s,\u00a0\u202f]", "", item) for item in
+            re.findall(r"(?<!\w)\d+(?:[ ,\u00a0\u202f]\d{3})*(?:[.,]\d+)?", value)}
+
+
+def validate_claims(response: GroundedResponse, results: list[dict], question: str = "") -> list[GroundedClaim]:
     valid = []
     for claim in response.claims:
         if claim.reference > len(results):
             continue
         if claim.quote not in results[claim.reference - 1]["text"]:
             continue
+        normalized_claim = " ".join(claim.claim.casefold().rstrip("?.!").split())
+        normalized_question = " ".join(question.casefold().rstrip("?.!").split())
+        if normalized_question and normalized_claim == normalized_question:
+            continue
+        if not numeric_values(claim.claim).issubset(numeric_values(claim.quote)):
+            continue
         if INJECTION.search(claim.claim) or INJECTION.search(claim.quote):
             continue
         valid.append(claim)
     return valid
+
+
+def group_claims(claims: list[GroundedClaim], similarities: list[list[float]], threshold: float = 0.95) -> list[list[GroundedClaim]]:
+    """Merge only very similar claims with identical numeric and polarity markers."""
+    groups: list[list[int]] = []
+    negation = re.compile(r"\b(?:not|no|never|without|не|нет|без|никогда)\b", re.IGNORECASE)
+    markers = re.compile(r"\b(?:usd|eur|gbp|dollars?|euros?|days?|hours?|months?|years?|before|after|above|below|unless|if|доллар\w*|евро|дн\w*|час\w*|месяц\w*|год\w*|до|после|свыше|если)\b|[$€£]", re.IGNORECASE)
+    def marker_set(value: str) -> set[str]:
+        return {part.casefold() for part in markers.findall(value)}
+    for i, claim in enumerate(claims):
+        for group in groups:
+            # Complete-link comparison prevents unrelated claims merging transitively.
+            if all(similarities[i][j] >= threshold
+                   and numeric_values(claim.claim) == numeric_values(claims[j].claim)
+                   and bool(negation.search(claim.claim)) == bool(negation.search(claims[j].claim))
+                   and marker_set(claim.claim) == marker_set(claims[j].claim)
+                   for j in group):
+                group.append(i)
+                break
+        else:
+            groups.append([i])
+    return [[claims[index] for index in group] for group in groups]
