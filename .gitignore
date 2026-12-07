@@ -257,3 +257,6 @@ transformers_cache/
 *.joblib
 *.npy
 *.npz
+
+# Local Prometheus credential file
+monitoring/prometheus-token.txt

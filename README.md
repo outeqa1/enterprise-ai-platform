@@ -154,6 +154,21 @@ npm.cmd run dev
 
 The development server prints its local address and proxies `/api` to the backend on `127.0.0.1:8000`. Configure `AGENT_USERS_JSON` on the backend and enter a corresponding token in the interface. Use `npm.cmd run build` to type-check and build, and `npm.cmd run lint` for linting. The `.cmd` form avoids requiring a change to PowerShell's script execution policy. The production frontend proxy/container is not configured yet. `python -m scripts.smoke_frontend_proxy` exercises authenticated document CRUD through the development proxy using temporary processes and synthetic data; frontend tests mock API responses and do not replace browser end-to-end tests.
 
+## Local monitoring
+
+The API exposes authenticated Prometheus metrics at `/metrics`, including request counts and latency until response headers. Labels use route templates rather than raw paths and do not contain user IDs or message text. Structured HTTP request log entries contain only the method, route template, status and duration. Streaming response duration measures time to headers, not the full generation. Metrics and rate limits are per process; production multi-worker aggregation is not configured.
+
+Configure the API with an `AGENT_USERS_JSON` user for monitoring and set its token in the private PowerShell process. From the project root, while the local API is running:
+
+```powershell
+$env:A2A_USER_TOKEN = '<configured monitoring user token>'
+[IO.File]::WriteAllText((Join-Path (Get-Location) 'monitoring\prometheus-token.txt'), $env:A2A_USER_TOKEN, [Text.Encoding]::ASCII)
+$env:GRAFANA_ADMIN_PASSWORD = '<unique local Grafana password>'
+docker compose --profile monitoring up -d prometheus grafana
+```
+
+The ignored token file is mounted read-only into Prometheus. Grafana is available on `http://127.0.0.1:3000` with user `admin`, and Prometheus on `http://127.0.0.1:9090`; both are bound to loopback. Set the Grafana password before its first startup: Grafana persists credentials in its volume. The provisioned dashboard displays request rates and latency. Do not commit credentials. `python -m scripts.smoke_monitoring` uses temporary credentials and an isolated Compose project to verify Grafana and an authenticated Prometheus scrape, then removes the resources it created.
+
 ## MCP and A2A local demonstration
 
 Install protocol SDKs together with all existing requirement files to preserve the FastAPI and Starlette constraints:

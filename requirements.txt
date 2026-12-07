@@ -13,3 +13,4 @@ scikit-learn==1.6.1
 scipy==1.15.3
 joblib==1.5.1
 jupyterlab==4.4.3
+prometheus-client==0.26.0
