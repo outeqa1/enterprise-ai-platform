@@ -58,6 +58,16 @@ it('rejects a pending agent action', async () => {
   expect(JSON.parse(fetcher.mock.calls[1][1].body as string)).toEqual({ approved: false })
 })
 
+it('shows citations returned by the RAG agent', async () => {
+  const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ thread_id: 'run-2', status: 'completed', result: 'Answer [1]', sources: [{ reference: 1, title: 'Policy.pdf', page: 4, quotes: ['Verified quotation'] }] })))
+  vi.stubGlobal('fetch', fetcher)
+  render(<Workspace section="agents" language="en" token="token" />)
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Question about the document' } })
+  fireEvent.click(screen.getByRole('button', { name: /Send/ }))
+  expect(await screen.findByText('Verified quotation')).toBeTruthy()
+  expect(screen.getByText(/Policy.pdf/)).toBeTruthy()
+})
+
 it('keeps the visible conversation while streaming replies', async () => {
   const fetcher = vi.fn().mockImplementation((path: string, options?: RequestInit) => {
     if (path === '/api/conversations' && options?.method === 'POST') return Promise.resolve(new Response(JSON.stringify({ id: 'chat-1', title: 'New chat' })))

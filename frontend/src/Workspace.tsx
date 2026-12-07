@@ -11,6 +11,7 @@ export function Workspace({ section, language, token }: Props) {
   const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; text: string }[]>([])
   const [chats, setChats] = useState<{ id: string; title: string }[]>([])
   const [chatId, setChatId] = useState('')
+  const [thinking, setThinking] = useState(false)
   const [sources, setSources] = useState<Source[]>([])
   const [documents, setDocuments] = useState<DocumentItem[]>([])
   const [editing, setEditing] = useState<DocumentItem | null>(null)
@@ -56,7 +57,7 @@ export function Workspace({ section, language, token }: Props) {
       if (section === 'chat') {
         const activeChat = chatId || await createChat()
         setMessages(previous => [...previous, { role: 'user', text }, { role: 'assistant', text: '' }])
-        await streamChat(text, token, part => setMessages(previous => previous.map((message, index) => index === previous.length - 1 ? { ...message, text: message.text + part } : message)), activeChat)
+        await streamChat(text, token, part => setMessages(previous => previous.map((message, index) => index === previous.length - 1 ? { ...message, text: message.text + part } : message)), activeChat, thinking)
         setText('')
       }
       if (section === 'classification') setAnswer((await request<{ label: string }>('/classification', token, jsonBody({ text }))).label)
@@ -115,6 +116,7 @@ export function Workspace({ section, language, token }: Props) {
   return <div className="workspace">
     {requiresToken && !token && <p className="notice">{ru ? 'Введите токен доступа вверху страницы.' : 'Enter an access token at the top of the page.'}</p>}
     {section === 'chat' && <div className="action-row"><select aria-label={ru ? 'Выбрать чат' : 'Select chat'} value={chatId} disabled={busy} onChange={event => void runAction(() => selectChat(event.target.value))}><option value="">{ru ? 'Выберите чат' : 'Select chat'}</option>{chats.map(chat => <option key={chat.id} value={chat.id}>{chat.title}</option>)}</select><button disabled={!token || busy} onClick={() => void runAction(async () => { await createChat() })}>{ru ? 'Новый чат' : 'New chat'}</button><button disabled={!chatId || busy} onClick={() => void runAction(async () => { await request(`/conversations/${chatId}`, token, { method: 'DELETE' }); setChats(previous => previous.filter(chat => chat.id !== chatId)); await selectChat('') })}>{ru ? 'Удалить чат' : 'Delete chat'}</button></div>}
+    {section === 'chat' && <label><input type="checkbox" checked={thinking} disabled={busy} onChange={event => setThinking(event.target.checked)} /> {ru ? 'Режим размышления' : 'Thinking mode'}</label>}
     {section === 'documents' ? <>
       <div className="action-row"><button disabled={!token || busy} onClick={() => void runAction(list)}>{ru ? 'Обновить список' : 'Refresh list'}</button><input aria-label={ru ? 'Файл' : 'File'} type="file" accept=".pdf,.docx,.txt,.md" onChange={event => setFile(event.target.files?.[0] ?? null)} /><button disabled={!token || !file || busy} onClick={() => void upload()}>{ru ? 'Загрузить и индексировать' : 'Upload and index'}</button></div>
       {(!token || !file || busy) && <p className="notice">{busy ? (ru ? 'Дождитесь завершения операции.' : 'Wait for the current operation.') : !token ? (ru ? 'Для загрузки требуется авторизация.' : 'Sign in to upload.') : (ru ? 'Выберите файл для загрузки.' : 'Select a file to upload.')}</p>}
@@ -126,8 +128,9 @@ export function Workspace({ section, language, token }: Props) {
       {section === 'chat' && messages.map((message, index) => <div className="answer" aria-live={message.role === 'assistant' ? 'polite' : undefined} key={index}><strong>{message.role === 'user' ? (ru ? 'Вы' : 'You') : (ru ? 'Ассистент' : 'Assistant')}</strong><p>{message.text}</p></div>)}
       {answer && <div className="answer" aria-live="polite"><strong>{ru ? 'Ответ' : 'Answer'}</strong><p>{ru ? ({ finance: 'Финансы', hr: 'Кадры', it: 'ИТ', 'Insufficient context to answer.': 'Недостаточно данных для ответа.', 'Insufficient verifiable citations in the generated answer.': 'В ответе недостаточно проверяемых цитат.' } as Record<string, string>)[answer] || answer : answer}</p></div>}
       {sources.length > 0 && <div className="sources"><strong>{ru ? 'Источники' : 'Sources'}</strong>{sources.map(source => <p key={source.reference}>[{source.reference}] {source.title}{source.page !== null ? ` · ${ru ? 'стр.' : 'page'} ${source.page}` : ''}{source.quotes.map(quote => <q key={quote}>{quote}</q>)}</p>)}</div>}
+      {section === 'agents' && (run?.sources?.length || 0) > 0 && <div className="sources"><strong>{ru ? 'Источники' : 'Sources'}</strong>{run?.sources?.map(source => <p key={source.reference}>[{source.reference}] {source.title}{source.page !== null ? ` · ${ru ? 'стр.' : 'page'} ${source.page}` : ''}{source.quotes.map(quote => <q key={quote}>{quote}</q>)}</p>)}</div>}
       {section === 'agents' && run && <div className="run"><strong>{ru ? 'Задача агента' : 'Agent run'} · {ru ? ({ awaiting_approval: 'Ожидает подтверждения', completed: 'Завершена', rejected: 'Отклонена', failed: 'Ошибка' } as Record<string, string>)[run.status] || run.status : run.status}</strong><p>{agentText(run.approval?.plan || run.result || run.error)}</p><ol className="agent-steps" aria-label={ru ? 'Выполненные этапы' : 'Completed agent stages'}>{(run.events || []).map((stage, index) => <li key={`${stage}-${index}`}>{ru ? ({ router: 'Маршрутизация', planner: 'Планирование', approval: 'Подтверждение', rag: 'Поиск по документам', classification: 'Классификация', tool: 'Инструмент', reviewer: 'Проверка', rejected: 'Отклонение' } as Record<string, string>)[stage] || stage : stage}</li>)}</ol>{run.status === 'awaiting_approval' && <div className="action-row"><button disabled={busy} onClick={() => void approve(true)}>{ru ? 'Подтвердить' : 'Approve'}</button><button disabled={busy} onClick={() => void approve(false)}>{ru ? 'Отклонить' : 'Reject'}</button></div>}</div>}
     </>}
-    {error && <p className="error" role="alert">{ru ? 'Ошибка запроса' : 'Request error'}: {ru ? ({ 'HTTP 401': 'требуется авторизация', 'HTTP 403': 'доступ запрещён', 'HTTP 404': 'объект не найден', 'HTTP 413': 'файл слишком велик', 'HTTP 429': 'слишком много запросов', 'HTTP 503': 'сервис недоступен', 'Streaming failed': 'ошибка генерации', 'Stream ended unexpectedly': 'генерация прервана' } as Record<string, string>)[error] || 'операция не выполнена' : error}</p>}
+    {error && <p className="error" role="alert">{ru ? 'Ошибка запроса' : 'Request error'}: {ru ? ({ 'HTTP 401': 'требуется авторизация', 'HTTP 403': 'доступ запрещён', 'HTTP 404': 'объект не найден', 'HTTP 409': 'документ уже существует или операция занята', 'HTTP 413': 'файл слишком велик', 'HTTP 429': 'слишком много запросов', 'HTTP 503': 'сервис недоступен', 'Streaming failed': 'ошибка генерации', 'Stream ended unexpectedly': 'генерация прервана' } as Record<string, string>)[error] || 'операция не выполнена' : error === 'HTTP 409' ? 'Document already exists or operation is busy' : error}</p>}
   </div>
 }

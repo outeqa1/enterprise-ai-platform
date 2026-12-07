@@ -1,6 +1,6 @@
 export type DocumentItem = { id: string; title: string; content: string; source: string | null }
 export type Source = { reference: number; title: string; page: number | null; quotes: string[] }
-export type AgentRun = { thread_id: string; status: string; result?: string; error?: string; events?: string[]; approval?: { plan: string; route: string; request: string } }
+export type AgentRun = { thread_id: string; status: string; result?: string; error?: string; sources?: Source[]; events?: string[]; approval?: { plan: string; route: string; request: string } }
 
 export async function request<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)
@@ -14,8 +14,8 @@ export function jsonBody(value: unknown): RequestInit {
   return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) }
 }
 
-export async function streamChat(message: string, token: string, onToken: (token: string) => void, conversationId?: string): Promise<void> {
-  const options = jsonBody({ message })
+export async function streamChat(message: string, token: string, onToken: (token: string) => void, conversationId?: string, thinking = false): Promise<void> {
+  const options = jsonBody(conversationId ? { message, thinking } : { message })
   const headers = new Headers(options.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)
   const response = await fetch(conversationId ? `/api/conversations/${conversationId}/stream` : '/api/chat/stream', { ...options, headers })
