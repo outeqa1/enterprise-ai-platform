@@ -13,17 +13,15 @@ Develop the project in agreed stages. After each stage, report the outcome and c
 
 - **Orion evaluation and clean-clone verification:** A clean local clone installed the previously approved MiniLM model, trained both classifiers, applied migrations and started isolated containers; Qwen3 and Ollama were already installed. Twenty corrected bilingual demo documents were imported and re-imported without duplicates. On six synthetic questions, all RAG responses had relevant cited sources but the numeric-answer proxy matched only one of three Russian answers; some Russian responses repeated the question. See `docs/BENCHMARKS.md` for actual results and limitations. Seven isolated browser scenarios passed, including demo import/removal; this is not production validation.
 
+- **Setup health checks:** Start now verifies the ports actually published by Compose; this was checked with the existing project. The clean-clone run used isolated published ports and passed.
 
-
-- **Setup health checks:** Start now verifies the ports actually published by Compose; this was checked with the existing project. A separate clean-clone test is still required.
-
-- **Setup isolation:** Setup now checks PostgreSQL volumes for its own Compose project and resolves the configured backend image, enabling a separate clean-clone test without reusing another project?s volume. A clean-clone installation passed with isolated service ports, preinstalled Ollama/Qwen3 and available Docker build caches.
+- **Setup isolation:** Setup now checks PostgreSQL volumes for its own Compose project and resolves the configured backend image, enabling a separate clean-clone test without reusing another project's volume. A clean-clone installation passed with isolated service ports, preinstalled Ollama/Qwen3 and available Docker build caches.
 
 - **Orion scenarios:** Added localized example prompts in the workspace and a scenario guide. Expected answers are synthetic ground truth, not measured performance. A real English RAG result screenshot is included; the complete scenario catalogue has not been exhaustively evaluated.
 
 - **Orion demo foundation:** Added 20 fictional English/Russian documents in PDF, DOCX, TXT and Markdown, owner-scoped demo membership, duplicate-safe import/removal and localized workspace controls. Migration and isolation passed against a disposable PostgreSQL database. An initial encoding issue in Russian demo data was corrected; bilingual evaluation was repeated on the corrected documents. Full 20-document import and E2E were checked in an isolated clone; broader scenarios and representative quality remain to be evaluated.
 
-- **Employer demonstration work in progress:** Initial Windows setup, start and stop scripts check local prerequisites, preserve existing configuration, and request consent before missing model downloads. A repeat setup using existing models and volumes passed locally; clean-clone installation, approved MiniLM download and classifier training passed on a machine with Ollama and Qwen3 already present. Demo workspace, example scenarios and an initial small synthetic evaluation are implemented; final verification and documentation are in progress.
+- **Employer demonstration work in progress:** Initial Windows setup, start and stop scripts check local prerequisites, preserve existing configuration, and request consent before missing model downloads. A repeat setup using existing models and volumes passed locally; clean-clone installation, approved MiniLM download and classifier training passed on a machine with Ollama and Qwen3 already present. Demo workspace, example scenarios, a small synthetic evaluation and documentation are implemented; broader representative evaluation remains future work.
 
 - **Portfolio documentation:** The README provides a concise project overview, and detailed setup, architecture, API, model, benchmark, security, testing and limitation guidance is organized under `docs/`. The prior repository description and topics were published.
 
