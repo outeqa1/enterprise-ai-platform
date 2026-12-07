@@ -1,6 +1,6 @@
 services:
   backend:
-    image: enterprise-ai-backend:local
+    image: ${BACKEND_IMAGE:-enterprise-ai-backend:local}
     build:
       context: .
     profiles: [app]
@@ -23,7 +23,7 @@ services:
         condition: service_started
 
   frontend:
-    image: enterprise-ai-frontend:local
+    image: ${FRONTEND_IMAGE:-enterprise-ai-frontend:local}
     build:
       context: ./frontend
     profiles: [app]
@@ -33,7 +33,7 @@ services:
       - backend
 
   a2a:
-    image: enterprise-ai-backend:local
+    image: ${BACKEND_IMAGE:-enterprise-ai-backend:local}
     profiles: [app]
     command: ["python", "-m", "uvicorn", "app.protocols.a2a_server:app", "--host", "0.0.0.0", "--port", "41241"]
     environment:

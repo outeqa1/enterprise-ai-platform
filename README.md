@@ -270,6 +270,16 @@ All application API routes require a bearer token; `/health` remains public. Sea
 
 The two real local smoke scenarios classified an English invoice as `finance` and a Russian leave request as `hr`; this is not a representative evaluation. Automated tests cover a fresh-process checkpoint probe, owner isolation, and simultaneous resume rejection. No additional model was downloaded. A suspended checkpoint created with the previous LangGraph release was resumed after upgrading using a separate temporary PostgreSQL database; this verifies one migration scenario, not every possible historical checkpoint. The checkpointer uses a restricted serializer that permits only the expected interrupt constructor.
 
+## Clean-clone verification
+
+With Docker Desktop running, execute the following from the project root in PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.check_clean_clone
+```
+
+The script clones the current local commit into a temporary directory, installs frontend dependencies, runs frontend tests, builds both images and checks migrations, authenticated document CRUD, the frontend proxy and the A2A card in an isolated Compose project. It removes its own temporary clone, images, containers and volumes. It uses package registries and may reuse the Docker build cache; it does not download AI models or copy local credentials. This smoke test does not verify containerized model inference or replace the browser and security tests. The local commit `c5a21bc` passed this check.
+
 ## Repository checks before commits and pushes
 
 Before every commit, inspect the index and its blob sizes:

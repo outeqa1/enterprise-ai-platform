@@ -82,7 +82,8 @@ Users upload English or Russian documents. The platform prepares and indexes the
 - Implement persistent A2A lifecycle and recovery; harden identity, access control, rate limits and input validation.
 - Add an English/Russian React frontend with chat, documents, RAG, classification and agent approval.
 - Add container builds, CI, linting, security scanning, monitoring and integration/end-to-end checks.
-- Validate a clean clone and document actual results, constraints and architecture; do not claim production readiness.
+- A clean local clone of `c5a21bc` passed frontend installation and tests, Docker builds, all database migrations, authenticated CRUD and A2A card checks. The repeatable command and scope are documented in README. Containerized model inference was not exercised by this smoke test.
+- The eight requested sub-stages have local implementations and commits. GitHub Actions has not run remotely. Static bearer tokens, process-local rate limiting, limited static-analysis coverage, stateless model calls and the agent workflow outline are documented limitations; no production-readiness claim is made.
 - Improve error handling, observability, configuration, and tests; consider authentication and access control for the chosen scenario.
 - Prepare CI, an architecture diagram, setup instructions, a demonstration, and a GitHub description of decisions and limitations.
 - **Done when:** checks pass in the documented environment and a new developer can reproduce the demonstration.
