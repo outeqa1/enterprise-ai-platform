@@ -1,4 +1,51 @@
 services:
+  backend:
+    image: enterprise-ai-backend:local
+    build:
+      context: .
+    profiles: [app]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      QDRANT_URL: http://qdrant:6333
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
+      AGENT_USERS_JSON: ${AGENT_USERS_JSON:-}
+      REQUEST_LIMIT_PER_MINUTE: ${REQUEST_LIMIT_PER_MINUTE:-120}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./models:/app/models:ro
+      - ./artifacts:/app/artifacts:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
+  frontend:
+    image: enterprise-ai-frontend:local
+    build:
+      context: ./frontend
+    profiles: [app]
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - backend
+
+  a2a:
+    image: enterprise-ai-backend:local
+    profiles: [app]
+    command: ["python", "-m", "uvicorn", "app.protocols.a2a_server:app", "--host", "0.0.0.0", "--port", "41241"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      AGENT_USERS_JSON: ${AGENT_USERS_JSON:-}
+      REQUEST_LIMIT_PER_MINUTE: ${REQUEST_LIMIT_PER_MINUTE:-120}
+    ports:
+      - "127.0.0.1:41241:41241"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   postgres:
     image: pgvector/pgvector:0.8.0-pg16
     environment:

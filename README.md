@@ -154,6 +154,21 @@ npm.cmd run dev
 
 The development server prints its local address and proxies `/api` to the backend on `127.0.0.1:8000`. Configure `AGENT_USERS_JSON` on the backend and enter a corresponding token in the interface. Use `npm.cmd run build` to type-check and build, and `npm.cmd run lint` for linting. The `.cmd` form avoids requiring a change to PowerShell's script execution policy. The production frontend proxy/container is not configured yet. `python -m scripts.smoke_frontend_proxy` exercises authenticated document CRUD through the development proxy using temporary processes and synthetic data; frontend tests mock API responses and do not replace browser end-to-end tests.
 
+## Application containers and CI
+
+After configuring `.env` and an `AGENT_USERS_JSON` user, run the following from the project root. The example PostgreSQL password in `.env.example` is for local development only; change it before use. Database credentials placed in `DATABASE_URL` must be URL-safe or percent-encoded.
+
+```powershell
+docker compose --profile app build
+docker compose --profile app up -d postgres qdrant
+docker compose --profile app run --rm --no-deps backend python -m alembic upgrade head
+docker compose --profile app up -d backend frontend a2a
+```
+
+Open `http://127.0.0.1:8080`. The frontend proxies `/api` to the backend; the backend and frontend ports bind to loopback. The backend uses CPU PyTorch, mounts `models/` and `artifacts/` read-only, and contacts the existing Ollama server through Docker Desktop's `host.docker.internal`. Model files are excluded from the image and are never downloaded during a build. The containers were tested with a temporary database and synthetic document CRUD; GPU passthrough and a complete containerized RAG workflow have not been verified. Run `.\.venv\Scripts\python.exe -m scripts.smoke_containers` to repeat the isolated container smoke test. It creates and removes only its uniquely named test project and volumes.
+
+GitHub Actions defines Python and frontend jobs. Ruff currently checks syntax and undefined names, and MyPy checks `app/security.py`; this is not full-project type or style coverage. The Python job includes `pip-audit` without suppressing findings. On 2026-12-07, auditing the local environment reported 163 known vulnerabilities across 16 packages; the CUDA build of PyTorch could not be audited. Results vary with installed versions and advisory updates. The Python audit job is expected to fail until compatible dependency upgrades are completed. `npm audit --audit-level=high` reported no vulnerabilities in the frontend lockfile on that date. Do not treat this project as production-ready.
+
 ## Local monitoring
 
 The API exposes authenticated Prometheus metrics at `/metrics`, including request counts and latency until response headers. Labels use route templates rather than raw paths and do not contain user IDs or message text. Structured HTTP request log entries contain only the method, route template, status and duration. Streaming response duration measures time to headers, not the full generation. Metrics and rate limits are per process; production multi-worker aggregation is not configured.
