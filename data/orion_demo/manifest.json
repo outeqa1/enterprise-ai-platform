@@ -1,0 +1,122 @@
+[
+  {
+    "key": "handbook_en",
+    "filename": "orion_handbook_en.pdf",
+    "language": "en",
+    "topic": "handbook"
+  },
+  {
+    "key": "handbook_ru",
+    "filename": "orion_handbook_ru.docx",
+    "language": "ru",
+    "topic": "handbook"
+  },
+  {
+    "key": "vacation_en",
+    "filename": "orion_vacation_en.docx",
+    "language": "en",
+    "topic": "vacation"
+  },
+  {
+    "key": "vacation_ru",
+    "filename": "orion_vacation_ru.txt",
+    "language": "ru",
+    "topic": "vacation"
+  },
+  {
+    "key": "finance_en",
+    "filename": "orion_finance_en.txt",
+    "language": "en",
+    "topic": "finance"
+  },
+  {
+    "key": "finance_ru",
+    "filename": "orion_finance_ru.md",
+    "language": "ru",
+    "topic": "finance"
+  },
+  {
+    "key": "procurement_en",
+    "filename": "orion_procurement_en.md",
+    "language": "en",
+    "topic": "procurement"
+  },
+  {
+    "key": "procurement_ru",
+    "filename": "orion_procurement_ru.docx",
+    "language": "ru",
+    "topic": "procurement"
+  },
+  {
+    "key": "security_en",
+    "filename": "orion_security_en.pdf",
+    "language": "en",
+    "topic": "security"
+  },
+  {
+    "key": "security_ru",
+    "filename": "orion_security_ru.docx",
+    "language": "ru",
+    "topic": "security"
+  },
+  {
+    "key": "manual_en",
+    "filename": "orion_manual_en.docx",
+    "language": "en",
+    "topic": "manual"
+  },
+  {
+    "key": "manual_ru",
+    "filename": "orion_manual_ru.txt",
+    "language": "ru",
+    "topic": "manual"
+  },
+  {
+    "key": "agreement_en",
+    "filename": "orion_agreement_en.txt",
+    "language": "en",
+    "topic": "agreement"
+  },
+  {
+    "key": "agreement_ru",
+    "filename": "orion_agreement_ru.md",
+    "language": "ru",
+    "topic": "agreement"
+  },
+  {
+    "key": "expenses_en",
+    "filename": "orion_expenses_en.md",
+    "language": "en",
+    "topic": "expenses"
+  },
+  {
+    "key": "expenses_ru",
+    "filename": "orion_expenses_ru.docx",
+    "language": "ru",
+    "topic": "expenses"
+  },
+  {
+    "key": "procedure_en",
+    "filename": "orion_procedure_en.pdf",
+    "language": "en",
+    "topic": "procedure"
+  },
+  {
+    "key": "procedure_ru",
+    "filename": "orion_procedure_ru.docx",
+    "language": "ru",
+    "topic": "procedure"
+  },
+  {
+    "key": "project_en",
+    "filename": "orion_project_en.docx",
+    "language": "en",
+    "topic": "project"
+  },
+  {
+    "key": "project_ru",
+    "filename": "orion_project_ru.txt",
+    "language": "ru",
+    "topic": "project"
+  }
+]

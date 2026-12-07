@@ -11,6 +11,8 @@ Develop the project in agreed stages. After each stage, report the outcome and c
 
 ## Current status
 
+- **Orion demo foundation:** Added 20 fictional English/Russian documents in PDF, DOCX, TXT and Markdown, owner-scoped demo membership, duplicate-safe import/removal and localized workspace controls. Migration and isolation passed against a disposable PostgreSQL database; real embedding/search was checked for two documents using a temporary Qdrant collection. Full 20-document import, broader scenarios and E2E remain to be verified.
+
 - **Employer demonstration work in progress:** Initial Windows setup, start and stop scripts check local prerequisites, preserve existing configuration, and request consent before missing model downloads. A repeat setup using existing models and volumes passed locally; fresh-clone installation, first-time downloads and classifier training remain unverified. Demo workspace, business scenarios, new evaluations, and final documentation are not implemented yet.
 
 - **Portfolio documentation:** The README provides a concise project overview, and detailed setup, architecture, API, model, benchmark, security, testing and limitation guidance is organized under `docs/`. Repository description and topics are prepared for a later confirmed publication.

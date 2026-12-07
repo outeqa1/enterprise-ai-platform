@@ -200,3 +200,14 @@ it('keeps the visible conversation while streaming replies', async () => {
   expect(screen.getByText('First')).toBeTruthy()
   expect(screen.getByText('Second')).toBeTruthy()
 })
+
+it('loads demo documents and reports duplicates in the documents section', async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ imported: 19, indexed: 19, skipped_personal_duplicates: 1 })))
+    .mockResolvedValueOnce(new Response('[]'))
+  vi.stubGlobal('fetch', fetcher)
+  render(<Workspace section="documents" language="en" token="token" />)
+  fireEvent.click(screen.getByRole('button', { name: 'Load Demo Workspace' }))
+  expect(await screen.findByText(/personal duplicates skipped: 1/)).toBeTruthy()
+  expect(fetcher.mock.calls[0][0]).toBe('/api/demo/workspace')
+})

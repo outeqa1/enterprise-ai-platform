@@ -14,6 +14,7 @@ from app.nlp.routes import router as nlp_router
 from app.llm.routes import router as chat_router
 from app.llm.conversations import router as conversations_router
 from app.rag.routes import router as rag_router
+from app.demo import router as demo_router
 from app.agents.routes import router as agents_router
 from app.agents.session_routes import router as session_router
 from app.security import require_access
@@ -43,7 +44,7 @@ async def protect_cookie_requests(request: Request, call_next):
 
 
 app.include_router(session_router)
-for protected_router in (router, classification_router, nlp_router, chat_router, conversations_router, rag_router, agents_router):
+for protected_router in (router, classification_router, nlp_router, chat_router, conversations_router, rag_router, agents_router, demo_router):
     app.include_router(protected_router, dependencies=[Depends(require_access)])
 
 
