@@ -152,7 +152,11 @@ npm.cmd test
 npm.cmd run dev
 ```
 
-The development server prints its local address and proxies `/api` to the backend on `127.0.0.1:8000`. Configure `AGENT_USERS_JSON` on the backend and enter a corresponding token in the interface. Use `npm.cmd run build` to type-check and build, and `npm.cmd run lint` for linting. The `.cmd` form avoids requiring a change to PowerShell's script execution policy. The production frontend proxy/container is not configured yet. `python -m scripts.smoke_frontend_proxy` exercises authenticated document CRUD through the development proxy using temporary processes and synthetic data; frontend tests mock API responses and do not replace browser end-to-end tests.
+The development server prints its local address and proxies `/api` to the backend on `127.0.0.1:8000`. Configure `AGENT_USERS_JSON` on the backend and enter a corresponding token in the interface. Use `npm.cmd run build` to type-check and build, and `npm.cmd run lint` for linting. The `.cmd` form avoids requiring a change to PowerShell's script execution policy. `python -m scripts.smoke_frontend_proxy` exercises authenticated document CRUD through the development proxy using temporary processes and synthetic data.
+
+![Local workspace interface](docs/screenshots/workspace.png)
+
+From the project root, run `.\.venv\Scripts\python.exe -m scripts.smoke_e2e` with PostgreSQL, Qdrant, Ollama, the approved embedding model and trained classifier available. The script starts temporary local servers, uses an ephemeral test user, and cleans that user's documents, vectors and agent checkpoints. On Windows it uses installed Chrome; elsewhere install Playwright Chromium first. Five local browser scenarios passed on 2026-12-07, covering bilingual streaming, document management, RAG citation, classification and agent approval. CI skips model-dependent scenarios because no models or Ollama server are supplied. A finance example was labeled `hr` in one real classification run: this small educational model needs further evaluation and should not be relied on for business decisions.
 
 ## Application containers and CI
 
