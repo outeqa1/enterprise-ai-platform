@@ -53,3 +53,24 @@ def test_authenticated_rate_limit_returns_retry_after(monkeypatch: pytest.Monkey
             assert int(response.headers["Retry-After"]) > 0
     finally:
         get_settings.cache_clear()
+
+
+def test_cookie_session_login_csrf_logout_and_expiry(monkeypatch):
+    from app.agents import sessions
+    token = 's' * 40
+    monkeypatch.setenv('AGENT_USERS_JSON', json.dumps({'session_test': token}))
+    get_settings.cache_clear()
+    try:
+        with TestClient(app) as client:
+            login = client.post('/auth/login', headers={'Authorization': f'Bearer {token}'})
+            assert login.status_code == 200
+            assert 'HttpOnly' in login.headers['set-cookie'] and 'SameSite=strict' in login.headers['set-cookie']
+            assert client.get('/auth/session').status_code == 200
+            assert client.post('/auth/logout', headers={'Origin': 'https://evil.example'}).status_code == 403
+            assert client.post('/auth/logout').status_code == 204
+            assert client.get('/auth/session').status_code == 401
+            assert client.post('/auth/login', headers={'Authorization': f'Bearer {token}'}).status_code == 200
+            monkeypatch.setattr(sessions, 'monotonic', lambda: float('inf'))
+            assert client.get('/auth/session').status_code == 401
+    finally:
+        get_settings.cache_clear()

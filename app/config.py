@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     reranker_model_path: str = ""
     agent_users_json: str = "{}"
     request_limit_per_minute: int = Field(default=120, ge=1, le=10000)
+    session_cookie_secure: bool = False
 
 
 @lru_cache

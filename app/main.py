@@ -3,7 +3,8 @@
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
 
-from fastapi import Depends, FastAPI, Response
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.responses import JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST
 
 from app.database import get_engine
@@ -14,8 +15,10 @@ from app.llm.routes import router as chat_router
 from app.llm.conversations import router as conversations_router
 from app.rag.routes import router as rag_router
 from app.agents.routes import router as agents_router
+from app.agents.session_routes import router as session_router
 from app.security import require_access
 from app.observability import metrics_bytes, observe_request
+from app.agents.sessions import COOKIE_NAME
 
 
 @asynccontextmanager
@@ -27,6 +30,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Enterprise AI Platform", lifespan=lifespan)
 app.middleware("http")(observe_request)
+
+
+@app.middleware('http')
+async def protect_cookie_requests(request: Request, call_next):
+    if request.method not in {'GET', 'HEAD', 'OPTIONS'} and request.cookies.get(COOKIE_NAME):
+        origin = request.headers.get('origin')
+        expected = f"{request.url.scheme}://{request.headers.get('host', '')}"
+        if origin and origin != expected:
+            return JSONResponse({'detail': 'Cross-origin request rejected'}, status_code=403)
+    return await call_next(request)
+
+
+app.include_router(session_router)
 for protected_router in (router, classification_router, nlp_router, chat_router, conversations_router, rag_router, agents_router):
     app.include_router(protected_router, dependencies=[Depends(require_access)])
 

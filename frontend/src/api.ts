@@ -4,7 +4,7 @@ export type AgentRun = { thread_id: string; status: string; result?: string; err
 
 export async function request<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)
-  if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (token && token !== 'cookie-session') headers.set('Authorization', `Bearer ${token}`)
   const response = await fetch(`/api${path}`, { ...options, headers })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   return response.status === 204 ? undefined as T : await response.json() as T
@@ -17,7 +17,7 @@ export function jsonBody(value: unknown): RequestInit {
 export async function streamChat(message: string, token: string, onToken: (token: string) => void, conversationId?: string, thinking = false): Promise<void> {
   const options = jsonBody(conversationId ? { message, thinking } : { message })
   const headers = new Headers(options.headers)
-  if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (token && token !== 'cookie-session') headers.set('Authorization', `Bearer ${token}`)
   const response = await fetch(conversationId ? `/api/conversations/${conversationId}/stream` : '/api/chat/stream', { ...options, headers })
   if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`)
   const reader = response.body.getReader()

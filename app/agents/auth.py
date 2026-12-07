@@ -4,12 +4,17 @@ import json
 import re
 import secrets
 
-from fastapi import Header, HTTPException
+from fastapi import Cookie, Header, HTTPException
 
 from app.config import get_settings
+from app.agents.sessions import COOKIE_NAME, session_owner
 
 
-def authenticate(authorization: str | None = Header(default=None)) -> str:
+def authenticate(authorization: str | None = Header(default=None), session: str | None = Cookie(default=None, alias=COOKIE_NAME)) -> str:
+    if not isinstance(authorization, str):
+        owner = session_owner(session)
+        if owner:
+            return owner
     try:
         users = json.loads(get_settings().agent_users_json)
         if not isinstance(users, dict) or not users:
