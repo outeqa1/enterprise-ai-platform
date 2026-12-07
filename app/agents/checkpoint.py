@@ -17,7 +17,9 @@ def restricted_hook(code: int, data: bytes):
     if code == 2 and isinstance(value, (list, tuple)) and len(value) == 3:
         module, name, kwargs = value
         if module == "langgraph.types" and name == "Interrupt" and isinstance(kwargs, dict):
-            if set(kwargs) <= {"value", "resumable", "ns", "when"}:
+            if (set(kwargs) <= {"value", "resumable", "ns", "when", "id", "response_schema"}
+                    and ("id" not in kwargs or isinstance(kwargs["id"], str))
+                    and kwargs.get("response_schema") is None):
                 return Interrupt(**kwargs)
     raise ValueError("Checkpoint contains a disallowed serialized object")
 
@@ -26,11 +28,19 @@ class RestrictedSerializer(JsonPlusSerializer):
     def __init__(self) -> None:
         super().__init__(pickle_fallback=False, __unpack_ext_hook__=restricted_hook)
 
-    def loads(self, data: bytes):
-        value = json.loads(data)
+    @staticmethod
+    def _reject_constructor(value: dict):
         if isinstance(value, dict) and value.get("lc") == 2 and value.get("type") == "constructor":
             raise ValueError("Serialized constructors are not permitted")
         return value
+
+    def loads(self, data: bytes):
+        return json.loads(data, object_hook=self._reject_constructor)
+
+    def loads_typed(self, data: tuple[str, bytes]):
+        if data[0] == "json":
+            return self.loads(data[1])
+        return super().loads_typed(data)
 
 
 @asynccontextmanager

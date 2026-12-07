@@ -1,6 +1,7 @@
 """Asynchronous indexing and bounded hybrid retrieval over local stores."""
 
 import hashlib
+import os
 import re
 from uuid import UUID, uuid4
 
@@ -18,7 +19,7 @@ from app.rag.ingestion import Page, split_pages
 from app.rag.models import DocumentChunk, SourcePage
 from app.rag.rerank import get_reranker
 
-COLLECTION = "document_chunks_v1"
+COLLECTION = os.environ.get("QDRANT_COLLECTION", "document_chunks_v1")
 MAX_CHUNKS = 10000
 SYNC_LOCK_ID = 73142917
 

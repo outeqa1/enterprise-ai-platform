@@ -1,6 +1,30 @@
 # Enterprise AI Platform
 
-An educational backend for English and Russian documents, classification, embeddings, RAG, and agents. See [ROADMAP.md](ROADMAP.md) for the plan. This is a local learning project; do not expose it publicly.
+An educational platform for English and Russian documents, local AI chat, retrieval-augmented generation, classification and agents. It combines a React workspace with a Python/FastAPI modular monolith, local Ollama inference and PostgreSQL/Qdrant storage. See [ROADMAP.md](ROADMAP.md) for progress. This is a local learning project, not a production service; do not expose it publicly.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[React workspace] -->|HTTP / SSE| API[FastAPI application]
+    API --> Auth[Bearer identity and local rate limit]
+    API --> Chat[LangChain / Ollama provider]
+    Chat --> Ollama[Local Qwen3 in Ollama]
+    API --> Graph[LangGraph agents]
+    API --> RAG[Ingestion and hybrid retrieval]
+    Graph --> MCP[MCP client and read-only tool]
+    Graph --> RAG
+    RAG --> Embeddings[Local multilingual embeddings]
+    RAG --> PG[(PostgreSQL / pgvector)]
+    RAG --> Qdrant[(Qdrant)]
+    Graph --> PG
+    A2A[A2A worker] --> PG
+    A2A --> MCP
+    Prometheus[Prometheus] -->|authenticated scrape| API
+    Grafana[Grafana] --> Prometheus
+```
+
+PostgreSQL is authoritative for documents, agent checkpoints and A2A tasks; Qdrant is reconciled from it. RAG returns verified quotes and source references when available. The frontend keeps the bearer token only in memory. Tools, retrieved content and model output remain subject to the limitations described below. Metrics and rate limits are per process, and the current token scheme is intended for a trusted local machine.
 
 ## Windows setup
 
@@ -9,7 +33,7 @@ Use Python 3.12, Git, Docker Desktop with Linux containers, VS Code, and PowerSh
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+.\.venv\Scripts\python.exe -m pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu130
 .\.venv\Scripts\python.exe -m pip install -r requirements-deep.txt
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-llm.txt
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt
@@ -19,7 +43,7 @@ docker compose up -d --wait
 .\.venv\Scripts\python.exe -m alembic upgrade head
 ```
 
-The commands create a virtual environment, install dependencies and a CUDA PyTorch build, configure a local database, start PostgreSQL, and apply migrations. For CPU, use the PyTorch `cpu` index instead of `cu124`; see [PyTorch installation](https://pytorch.org/get-started/locally/). If `py` is unavailable, use the full path to Python 3.12. Set a local database password in `.env` and in `DATABASE_URL`; changing environment values does not change credentials in an existing PostgreSQL volume. The example password is for local development only.
+The commands create a virtual environment, install dependencies and a CUDA PyTorch build, configure a local database, start PostgreSQL, and apply migrations. For CPU, use the PyTorch `cpu` index instead of `cu130`; see [PyTorch installation](https://pytorch.org/get-started/locally/). If `py` is unavailable, use the full path to Python 3.12. Set a local database password in `.env` and in `DATABASE_URL`; changing environment values does not change credentials in an existing PostgreSQL volume. The example password is for local development only.
 
 ## Models and training
 
@@ -116,7 +140,7 @@ $env:TEST_RAG_LLM = '1'
 Remove-Item Env:TEST_DATABASE_URL, Env:TEST_RAG_INTEGRATION, Env:TEST_RAG_LLM
 ```
 
-These flags exercise local PostgreSQL, Qdrant, the existing embedding model, and Qwen3. Without the integration flag, RAG service tests are skipped. Tests use database rollback and a temporary Qdrant collection. One Pydantic/LlamaIndex `UnsupportedFieldAttributeWarning` remains. Tests include a simulated Qdrant outage, recovery and orphan cleanup, plus limited English/Russian adversarial inputs; these do not establish complete resilience or security.
+These flags exercise local PostgreSQL, Qdrant, the existing embedding model, and Qwen3. Without the integration flag, RAG service tests are skipped. Tests use database rollback and a temporary Qdrant collection. Tests include a simulated Qdrant outage, recovery and orphan cleanup, plus limited English/Russian adversarial inputs; these do not establish complete resilience or security.
 
 ### Synthetic bilingual retrieval evaluation
 
@@ -156,6 +180,8 @@ The development server prints its local address and proxies `/api` to the backen
 
 ![Local workspace interface](docs/screenshots/workspace.png)
 
+[View the dark theme](docs/screenshots/workspace-dark.png).
+
 From the project root, run `.\.venv\Scripts\python.exe -m scripts.smoke_e2e` with PostgreSQL, Qdrant, Ollama, the approved embedding model and trained classifier available. The script starts temporary local servers, uses an ephemeral test user, and cleans that user's documents, vectors and agent checkpoints. On Windows it uses installed Chrome; elsewhere install Playwright Chromium first. Five local browser scenarios passed on 2026-12-07, covering bilingual streaming, document management, RAG citation, classification and agent approval. CI skips model-dependent scenarios because no models or Ollama server are supplied. A finance example was labeled `hr` in one real classification run: this small educational model needs further evaluation and should not be relied on for business decisions.
 
 ## Application containers and CI
@@ -171,7 +197,7 @@ docker compose --profile app up -d backend frontend a2a
 
 Open `http://127.0.0.1:8080`. The frontend proxies `/api` to the backend; the backend and frontend ports bind to loopback. The backend uses CPU PyTorch, mounts `models/` and `artifacts/` read-only, and contacts the existing Ollama server through Docker Desktop's `host.docker.internal`. Model files are excluded from the image and are never downloaded during a build. The containers were tested with a temporary database and synthetic document CRUD; GPU passthrough and a complete containerized RAG workflow have not been verified. Run `.\.venv\Scripts\python.exe -m scripts.smoke_containers` to repeat the isolated container smoke test. It creates and removes only its uniquely named test project and volumes.
 
-GitHub Actions defines Python and frontend jobs. Ruff currently checks syntax and undefined names, and MyPy checks `app/security.py`; this is not full-project type or style coverage. The Python job includes `pip-audit` without suppressing findings. On 2026-12-07, auditing the local environment reported 163 known vulnerabilities across 16 packages; the CUDA build of PyTorch could not be audited. Results vary with installed versions and advisory updates. The Python audit job is expected to fail until compatible dependency upgrades are completed. `npm audit --audit-level=high` reported no vulnerabilities in the frontend lockfile on that date. Do not treat this project as production-ready.
+GitHub Actions defines Python, frontend and browser jobs. Ruff currently checks syntax and undefined names, and MyPy checks `app/security.py`; this is not full-project type or style coverage. On 2026-12-07, the initial local `pip-audit` reported 163 known vulnerabilities across 16 packages. After dependency updates the audit reported no known vulnerabilities in the packages it could inspect. It skipped the installed CUDA-specific PyTorch wheel; a separate audit of the base `torch==2.14.1` release also reported no known vulnerabilities, but does not independently assess the CUDA wheel. The CI workflow performs both checks without suppressing findings. `npm audit --audit-level=high` reported no vulnerabilities in the frontend lockfile. Advisory results change over time and are not a complete security review. Do not treat this project as production-ready.
 
 ## Local monitoring
 
@@ -232,7 +258,7 @@ Start the server on Windows with `.\.venv\Scripts\python.exe -m app.server`; thi
 
 `POST /agents/runs` accepts `{"message":"Classify an invoice","route":"classification","require_approval":true,"memory_namespace":"work"}`. The namespace is optional. It returns a run ID and an approval request; `GET /agents/runs/{id}` retrieves the pending state, and `POST /agents/runs/{id}/resume` with `{"approved":true}` resumes it, while `false` rejects it. Set `route` to `rag`, `classification`, or `tool`, or omit it for LLM routing. The planner and reviewer also use Pydantic-validated structured LLM output, with deterministic fallbacks after two failures or timeouts. The graph has no retry loop, uses a recursion limit of 12, and returns failure states. RAG and tool calls have bounded retries and timeouts; only the read-only word-count tool is available.
 
-LangGraph checkpoints and user-owned run records are stored in PostgreSQL, so pending approvals can be recovered by a new process. A PostgreSQL advisory transaction lock rejects simultaneous resume attempts for the same run. Checkpoint deserialization rejects pickle and unapproved constructor types. `POST /agents/memories` stores explicit user-owned notes and `GET /agents/memories/{namespace}` retrieves them; up to three matching notes are passed to routing, planning and review as untrusted data. They are not a substitute for an instruction hierarchy or a verified factual source.
+LangGraph checkpoints and user-owned run records are stored in PostgreSQL, so pending approvals can be recovered by a new process. A PostgreSQL advisory transaction lock rejects simultaneous resume attempts for the same run. Checkpoint deserialization rejects pickle and unapproved constructor types. The upgraded checkpointer can apply its own schema migrations on first use; back up valuable data before upgrading, since compatibility was checked with one representative older checkpoint. `POST /agents/memories` stores explicit user-owned notes and `GET /agents/memories/{namespace}` retrieves them; up to three matching notes are passed to routing, planning and review as untrusted data. They are not a substitute for an instruction hierarchy or a verified factual source.
 
 All application API routes require a bearer token; `/health` remains public. Search is restricted to the authenticated owner's documents in PostgreSQL and Qdrant; agent RAG calls inherit the authenticated owner. Existing documents without an owner are preserved but inaccessible through these endpoints until an administrator assigns ownership deliberately. `REQUEST_LIMIT_PER_MINUTE` limits authenticated requests per user, defaulting to 120, with HTTP 429 and `Retry-After` when exceeded. This limiter is per process, resets on restart and does not coordinate workers or limit invalid-token attempts. Static bearer tokens have no built-in rotation, expiration, audit system, or TLS; direct PostgreSQL and Qdrant access bypasses API ownership. Checkpoints and memories are stored unencrypted. Use only on a trusted local machine; this is not a production multi-tenant security design. Reviewer output is advisory and can be wrong; fallback only checks that a result is nonempty.
 
@@ -242,7 +268,7 @@ All application API routes require a bearer token; `/health` remains public. Sea
 | [CrewAI](https://docs.crewai.com/en/concepts/flows) | Crews and event-driven flows with state and orchestration; not integrated or benchmarked here. |
 | [AutoGen](https://microsoft.github.io/autogen/stable/user-guide/agentchat-user-guide/tutorial/teams.html) | Agent teams and message-based coordination with human interaction; not integrated or benchmarked here. |
 
-The two real local smoke scenarios classified an English invoice as `finance` and a Russian leave request as `hr`; this is not a representative evaluation. Automated tests cover a fresh-process checkpoint probe, owner isolation, and simultaneous resume rejection. No additional model was downloaded. The installed LangGraph checkpoint package triggers a pending-deprecation warning when it constructs its default LangChain reviver at import; this application passes a restricted custom serializer to its checkpointer. The installed LlamaIndex/Pydantic combination emits an unsupported field metadata warning; neither warning has been suppressed, and dependency upgrades require separate compatibility testing.
+The two real local smoke scenarios classified an English invoice as `finance` and a Russian leave request as `hr`; this is not a representative evaluation. Automated tests cover a fresh-process checkpoint probe, owner isolation, and simultaneous resume rejection. No additional model was downloaded. A suspended checkpoint created with the previous LangGraph release was resumed after upgrading using a separate temporary PostgreSQL database; this verifies one migration scenario, not every possible historical checkpoint. The checkpointer uses a restricted serializer that permits only the expected interrupt constructor.
 
 ## Repository checks before commits and pushes
 

@@ -12,6 +12,7 @@ test('bilingual workspace and authenticated document lifecycle', async ({ page, 
   await page.getByRole('button', { name: 'Сменить язык' }).click()
   await page.getByRole('button', { name: 'Dark theme' }).click()
   await expect(page.locator('.app')).toHaveClass(/dark/)
+  if (process.env.E2E_SCREENSHOT) await page.screenshot({ path: path.join(path.dirname(path.resolve(process.env.E2E_SCREENSHOT)), 'workspace-dark.png'), fullPage: true })
   await page.getByRole('button', { name: 'Light theme' }).click()
   if (process.env.E2E_SCREENSHOT) await page.screenshot({ path: path.resolve(process.env.E2E_SCREENSHOT), fullPage: true })
 

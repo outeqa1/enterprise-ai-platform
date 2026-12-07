@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.agents import graph as agent_graph
 from app.agents.checkpoint import persistent_graph
-from app.agents.checkpoint import restricted_hook
+from app.agents.checkpoint import RestrictedSerializer, restricted_hook
 from app.agents.graph import PlanDecision, ReviewDecision, RoutingDecision
 from app.agents.models import AgentMemory, AgentRun
 from app.config import get_settings
@@ -63,6 +63,11 @@ async def fake_decision(schema, instruction, data):
 
 def test_checkpoint_rejects_untrusted_constructor():
     encoded = ormsgpack.packb(["os", "system", {"command": "ignored"}])
+    with pytest.raises(ValueError, match="disallowed"):
+        restricted_hook(2, encoded)
+    with pytest.raises(ValueError, match="constructors"):
+        RestrictedSerializer().loads_typed(("json", b'{"nested":{"lc":2,"type":"constructor"}}'))
+    encoded = ormsgpack.packb(["langgraph.types", "Interrupt", {"value": "x", "id": "safe", "response_schema": {"type": "object"}}])
     with pytest.raises(ValueError, match="disallowed"):
         restricted_hook(2, encoded)
 

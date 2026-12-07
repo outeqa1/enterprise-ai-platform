@@ -1,8 +1,9 @@
-fastapi==0.115.12
+fastapi==0.165.2
+starlette==1.10.0
 uvicorn==0.34.2
 httpx==0.28.1
-pytest==8.3.5
-anyio==4.9.0
+pytest==9.0.3
+anyio==4.14.2
 SQLAlchemy==2.0.41
 asyncpg==0.30.0
 alembic==1.16.1
@@ -12,5 +13,6 @@ pandas==2.2.3
 scikit-learn==1.6.1
 scipy==1.15.3
 joblib==1.5.1
-jupyterlab==4.4.3
+jupyterlab==4.6.4
 prometheus-client==0.26.0
+filelock==4.3.0

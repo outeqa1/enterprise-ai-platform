@@ -13,25 +13,19 @@ import time
 from uuid import uuid4
 
 import httpx
-from qdrant_client import AsyncQdrantClient, models as qm
+from qdrant_client import AsyncQdrantClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import get_settings
 
 
-async def cleanup(owner: str) -> None:
+async def cleanup(owner: str, collection: str) -> None:
     engine = create_async_engine(get_settings().database_url)
+    chunks_exist = False
     try:
         async with engine.begin() as connection:
-            chunk_ids = (await connection.execute(text("SELECT c.id FROM document_chunks c JOIN documents d ON c.document_id = d.id WHERE d.owner_id = :owner"), {"owner": owner})).scalars().all()
-            if chunk_ids:
-                qdrant = AsyncQdrantClient(url=get_settings().qdrant_url)
-                try:
-                    if await qdrant.collection_exists("document_chunks_v1"):
-                        await qdrant.delete("document_chunks_v1", points_selector=qm.PointIdsList(points=[str(item) for item in chunk_ids]), wait=True)
-                finally:
-                    await qdrant.close()
+            chunks_exist = bool(await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM document_chunks c JOIN documents d ON c.document_id = d.id WHERE d.owner_id = :owner)"), {"owner": owner}))
             await connection.execute(text("DELETE FROM documents WHERE owner_id = :owner"), {"owner": owner})
             runs = (await connection.execute(text("SELECT id FROM agent_runs WHERE owner_id = :owner"), {"owner": owner})).scalars().all()
             for run in runs:
@@ -40,6 +34,16 @@ async def cleanup(owner: str) -> None:
             await connection.execute(text("DELETE FROM agent_runs WHERE owner_id = :owner"), {"owner": owner})
     finally:
         await engine.dispose()
+    if not collection.startswith("e2e_"):
+        raise ValueError("Refusing to delete a non-test collection")
+    if not chunks_exist:
+        return
+    qdrant = AsyncQdrantClient(url=get_settings().qdrant_url)
+    try:
+        if await qdrant.collection_exists(collection):
+            await qdrant.delete_collection(collection)
+    finally:
+        await qdrant.close()
 
 
 def main() -> None:
@@ -51,9 +55,11 @@ def main() -> None:
         raise RuntimeError("Node.js is required")
     token = secrets.token_hex(32)
     owner = "e2e_" + uuid4().hex
+    collection = "e2e_" + uuid4().hex
     environment = os.environ.copy()
     environment["AGENT_USERS_JSON"] = json.dumps({owner: token})
     environment["E2E_USER_TOKEN"] = token
+    environment["QDRANT_COLLECTION"] = collection
     chrome = Path("C:/Program Files/Google/Chrome/Application/chrome.exe")
     if sys.platform == "win32" and chrome.is_file():
         environment["E2E_CHROME_PATH"] = str(chrome)
@@ -82,7 +88,7 @@ def main() -> None:
         for process in (frontend, backend):
             process.terminate()
             process.wait(timeout=10)
-        asyncio.run(cleanup(owner))
+        asyncio.run(cleanup(owner, collection))
 
 
 if __name__ == "__main__":

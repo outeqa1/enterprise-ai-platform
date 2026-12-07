@@ -23,3 +23,16 @@ it('requires a token for agent operations', () => {
   fireEvent.change(screen.getByLabelText('Сообщение'), { target: { value: 'Проверь документ' } })
   expect((screen.getByRole('button', { name: /Отправить/ }) as HTMLButtonElement).disabled).toBe(true)
 })
+
+it('rejects a pending agent action', async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ thread_id: 'run-1', status: 'awaiting_approval', approval: { route: 'tool', plan: 'Count words', request: 'hello' } })))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ thread_id: 'run-1', status: 'rejected', result: 'Execution was not approved.' })))
+  vi.stubGlobal('fetch', fetcher)
+  render(<Workspace section="agents" language="en" token="token" />)
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hello' } })
+  fireEvent.click(screen.getByRole('button', { name: /Send/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Reject' }))
+  await screen.findByText('Execution was not approved.')
+  expect(JSON.parse(fetcher.mock.calls[1][1].body as string)).toEqual({ approved: false })
+})
