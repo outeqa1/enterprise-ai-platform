@@ -29,4 +29,13 @@ describe('workspace interface', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Set token' }))
     expect(await screen.findByText('Authenticated')).toBeTruthy()
   })
+
+  it('restores language and theme preferences without storing credentials', () => {
+    localStorage.setItem('ui-language', 'ru')
+    localStorage.setItem('ui-theme', 'dark')
+    const { container } = render(<App />)
+    expect(container.querySelector('.app')?.classList.contains('dark')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Сменить язык' })).toBeTruthy()
+    expect(localStorage.getItem('token')).toBeNull()
+  })
 })
