@@ -17,7 +17,7 @@ from app.agents.auth import authenticate
 from app.main import app
 from app.rag.ingestion import Page, extract_pages, split_pages
 from app.rag.metrics import evaluate_retrieval, retrieval_metrics
-from app.rag.service import COLLECTION, reciprocal_rank_fusion, rerank_hybrid
+from app.rag.service import reciprocal_rank_fusion, rerank_hybrid
 
 
 @pytest.fixture
@@ -154,6 +154,7 @@ async def test_untrusted_context_and_citation_validation(monkeypatch: pytest.Mon
 
         async def ainvoke(self, messages, **kwargs):
             assert "untrusted data" in messages[0].content
+            assert kwargs.get("think") is False
             return GroundedResponse(claims=[GroundedClaim(claim="Employees can take leave", reference=1,
                                                        quote="The employee is entitled to leave.")])
 
@@ -267,3 +268,10 @@ async def test_upload_index_and_hybrid_search(monkeypatch: pytest.MonkeyPatch) -
             finally:
                 await qdrant.close()
                 await engine.dispose()
+
+
+def test_long_russian_sentence_with_final_punctuation_splits_without_recursion() -> None:
+    text = ('Длинное русское предложение о правилах корпоративной закупки и согласования расходов ' * 30) + '.'
+    chunks = split_pages([Page(text, None)], 32, 4)
+    assert len(chunks) > 1
+    assert all(chunk.text for chunk in chunks)

@@ -7,7 +7,7 @@ export default defineConfig({
   timeout: 180_000,
   reporter: 'list',
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: process.env.E2E_BASE_URL || 'http://127.0.0.1:5173',
     browserName: 'chromium',
     launchOptions: process.env.E2E_CHROME_PATH ? { executablePath: process.env.E2E_CHROME_PATH } : {},
   },

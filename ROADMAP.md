@@ -11,15 +11,17 @@ Develop the project in agreed stages. After each stage, report the outcome and c
 
 ## Current status
 
+
+
 - **Setup health checks:** Start now verifies the ports actually published by Compose; this was checked with the existing project. A separate clean-clone test is still required.
 
-- **Setup isolation:** Setup now checks PostgreSQL volumes for its own Compose project and resolves the configured backend image, enabling a separate clean-clone test without reusing another project?s volume. Clean-clone validation remains outstanding.
+- **Setup isolation:** Setup now checks PostgreSQL volumes for its own Compose project and resolves the configured backend image, enabling a separate clean-clone test without reusing another project?s volume. A clean-clone installation passed with isolated service ports, preinstalled Ollama/Qwen3 and available Docker build caches.
 
 - **Orion scenarios:** Added localized example prompts in the workspace and a scenario guide. Expected answers are synthetic ground truth, not measured performance. Actual-result screenshots and full scenario evaluation remain outstanding.
 
-- **Orion demo foundation:** Added 20 fictional English/Russian documents in PDF, DOCX, TXT and Markdown, owner-scoped demo membership, duplicate-safe import/removal and localized workspace controls. Migration and isolation passed against a disposable PostgreSQL database; real embedding/search was checked for two documents using a temporary Qdrant collection. Full 20-document import, broader scenarios and E2E remain to be verified.
+- **Orion demo foundation:** Added 20 fictional English/Russian documents in PDF, DOCX, TXT and Markdown, owner-scoped demo membership, duplicate-safe import/removal and localized workspace controls. Migration and isolation passed against a disposable PostgreSQL database. An initial encoding issue in Russian demo data was corrected; bilingual evaluation was repeated on the corrected documents. Full 20-document import, broader scenarios and E2E remain to be verified.
 
-- **Employer demonstration work in progress:** Initial Windows setup, start and stop scripts check local prerequisites, preserve existing configuration, and request consent before missing model downloads. A repeat setup using existing models and volumes passed locally; fresh-clone installation, first-time downloads and classifier training remain unverified. Demo workspace, business scenarios, new evaluations, and final documentation are not implemented yet.
+- **Employer demonstration work in progress:** Initial Windows setup, start and stop scripts check local prerequisites, preserve existing configuration, and request consent before missing model downloads. A repeat setup using existing models and volumes passed locally; clean-clone installation, approved MiniLM download and classifier training passed on a machine with Ollama and Qwen3 already present. Demo workspace, example scenarios and an initial small synthetic evaluation are implemented; final verification and documentation are in progress.
 
 - **Portfolio documentation:** The README provides a concise project overview, and detailed setup, architecture, API, model, benchmark, security, testing and limitation guidance is organized under `docs/`. Repository description and topics are prepared for a later confirmed publication.
 

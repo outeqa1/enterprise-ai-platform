@@ -3,6 +3,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 
 const token = process.env.E2E_USER_TOKEN ?? ''
+const apiUrl = process.env.E2E_API_URL || 'http://127.0.0.1:8000'
 
 test('visual audit across sections, languages and themes', async ({ page }) => {
   test.setTimeout(120_000)
@@ -65,7 +66,7 @@ test('bilingual workspace and authenticated document lifecycle', async ({ page, 
   await page.getByRole('button', { name: 'Light theme' }).click()
   if (process.env.E2E_SCREENSHOT) await page.screenshot({ path: path.resolve(process.env.E2E_SCREENSHOT), fullPage: true })
 
-  const response = await request.post('http://127.0.0.1:8000/documents', {
+  const response = await request.post(`${apiUrl}/documents`, {
     headers: { Authorization: `Bearer ${token}` }, data: { title: 'Synthetic E2E document', content: 'English and Russian test document' },
   })
   expect(response.ok()).toBeTruthy()
@@ -80,18 +81,18 @@ test('bilingual workspace and authenticated document lifecycle', async ({ page, 
     await page.getByRole('button', { name: /Documents/ }).click()
     await page.getByRole('button', { name: 'Refresh list' }).click()
     await expect(page.getByText('Synthetic E2E document')).toBeVisible()
-    await page.getByRole('button', { name: 'Edit' }).click()
+    await page.getByRole('listitem').filter({ hasText: 'Synthetic E2E document' }).getByRole('button', { name: 'Edit' }).click()
     await page.getByLabel('Content').fill('Updated synthetic content')
     await page.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByLabel('Content')).toHaveCount(0)
-    const updated = await request.get(`http://127.0.0.1:8000/documents/${id}`, { headers: { Authorization: `Bearer ${token}` } })
+    const updated = await request.get(`${apiUrl}/documents/${id}`, { headers: { Authorization: `Bearer ${token}` } })
     expect((await updated.json() as { content: string }).content).toBe('Updated synthetic content')
-    await page.getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('listitem').filter({ hasText: 'Synthetic E2E document' }).getByRole('button', { name: 'Delete' }).click()
     await expect(page.getByText('Synthetic E2E document')).toHaveCount(0)
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(page.getByRole('button', { name: /AI chat/ })).toBeVisible()
   } finally {
-    await request.delete(`http://127.0.0.1:8000/documents/${id}`, { headers: { Authorization: `Bearer ${token}` } })
+    await request.delete(`${apiUrl}/documents/${id}`, { headers: { Authorization: `Bearer ${token}` } })
   }
 })
 

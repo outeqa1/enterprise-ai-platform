@@ -1,4 +1,4 @@
-﻿"""Demo corpus and owner isolation regression checks."""
+"""Demo corpus and owner isolation regression checks."""
 import os
 from pathlib import Path
 from uuid import uuid4
@@ -24,6 +24,9 @@ def test_demo_corpus_is_bilingual_and_extractable() -> None:
         pages = extract_pages(entry['filename'], data)
         assert pages and 'Orion Technologies' in pages[0].text
         assert len(pages[0].text) > 100
+        if entry['language'] == 'ru':
+            assert any('а' <= ch.lower() <= 'я' for ch in pages[0].text)
+            assert '???' not in pages[0].text
 
 
 @pytest.mark.anyio
@@ -111,7 +114,7 @@ async def test_real_demo_indexing_in_isolated_collection(monkeypatch: pytest.Mon
             app.dependency_overrides.pop(get_session, None)
             app.dependency_overrides.pop(authenticate, None)
             await transaction.rollback()
-            qdrant = AsyncQdrantClient(url='http://127.0.0.1:6333')
+            qdrant = AsyncQdrantClient(url=service.get_settings().qdrant_url)
             try:
                 if await qdrant.collection_exists(collection):
                     await qdrant.delete_collection(collection)

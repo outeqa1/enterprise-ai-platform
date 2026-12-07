@@ -157,7 +157,7 @@ async def ask(body: QuestionRequest, session: Session, owner: Owner) -> dict:
     try:
         structured = client.with_structured_output(GroundedResponse, method="json_schema")
         with measure_operation('llm_rag'):
-            response = GroundedResponse.model_validate(await structured.ainvoke(messages, think=True))
+            response = GroundedResponse.model_validate(await structured.ainvoke(messages, think=False))
     except Exception as exc:
         logger.warning('RAG model call failed: %s', type(exc).__name__)
         raise HTTPException(status_code=502, detail="Local language model request failed") from exc

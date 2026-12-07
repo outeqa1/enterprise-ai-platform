@@ -49,6 +49,6 @@ def split_pages(pages: list[Page], chunk_size: int, overlap: int) -> list[Page]:
     splitter = SentenceSplitter(
         chunk_size=chunk_size,
         chunk_overlap=overlap,
-        chunking_tokenizer_fn=lambda value: re.split(r"(?<=[.!?…])(?=\s|$)", value),
+        chunking_tokenizer_fn=lambda value: [part for part in re.split(r"(?<=[.!?…])(?=\s|$)", value) if part],
     )
     return [Page(chunk, page.number) for page in pages for chunk in splitter.split_text(page.text) if chunk.strip()]
