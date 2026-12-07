@@ -36,7 +36,7 @@ def test_chat_endpoints() -> None:
             assert client.post("/chat/tools", json={"message": "Count words"}).json() == {"answer": "2", "tool_used": True}
             response = client.post("/chat/stream", json={"message": "Hi"})
             assert response.headers["content-type"].startswith("text/event-stream")
-            assert '"token": "Hello"' in response.text
+            assert '"token": "Hello world"' in response.text
             assert "event: done" in response.text
     finally:
         app.dependency_overrides.pop(get_provider, None)

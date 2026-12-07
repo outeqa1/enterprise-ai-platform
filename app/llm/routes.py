@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from app.config import get_settings
 from app.llm.provider import LLMProvider, OllamaProvider
 from app.llm.schemas import ChatRequest, ChatResponse, StructuredResponse, ToolResponse
+from app.llm.reasoning import final_answer_stream
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -50,7 +51,7 @@ async def chat_with_tools(data: ChatRequest, provider: Provider) -> ToolResponse
 async def stream(data: ChatRequest, provider: Provider) -> StreamingResponse:
     async def events() -> AsyncIterator[str]:
         try:
-            async for token in provider.stream(data.message):
+            async for token in final_answer_stream(provider.stream(data.message)):
                 yield f"data: {json.dumps({'token': token}, ensure_ascii=False)}\n\n"
             yield 'event: done\ndata: {}\n\n'
         except Exception:

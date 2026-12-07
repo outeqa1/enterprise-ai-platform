@@ -29,9 +29,10 @@ async def test_conversation_persistence_context_and_isolation(monkeypatch):
     observed = []
 
     class FakeProvider:
-        async def stream_history(self, history):
+        async def stream_history(self, history, thinking=False):
             observed.append(history)
-            yield 'answer'
+            for chunk in ('<thi', 'nk>hidden', '</thi', 'nk>answer'):
+                yield chunk
 
     async def override():
         async with factory() as session:
@@ -47,9 +48,19 @@ async def test_conversation_persistence_context_and_isolation(monkeypatch):
             created = await client.post('/conversations', json={'title': 'Test'})
             assert created.status_code == 201
             chat_id = created.json()['id']
-            for message in ('Hello', 'What did I say?'):
+            for index, message in enumerate(('Hello', 'What did I say?')):
                 result = await client.post(f'/conversations/{chat_id}/stream', json={'message': message})
                 assert 'event: done' in result.text
+                assert 'hidden' not in result.text and 'think' not in result.text
+                if index == 0:
+                    # Existing records can predate reasoning filtering.
+                    from sqlalchemy import update
+                    from app.llm.models import ConversationMessage
+                    async with factory() as session:
+                        await session.execute(update(ConversationMessage).where(ConversationMessage.conversation_id == chat_id, ConversationMessage.role == 'assistant').values(content='legacy reasoning</think>answer'))
+                        await session.commit()
+                    displayed = (await client.get(f'/conversations/{chat_id}/messages')).json()
+                    assert displayed[-1]['text'] == 'answer'
             assert observed[-1] == [('user', 'Hello'), ('assistant', 'answer'), ('user', 'What did I say?')]
             assert len((await client.get(f'/conversations/{chat_id}/messages')).json()) == 4
             selected[0] = 'other_owner'

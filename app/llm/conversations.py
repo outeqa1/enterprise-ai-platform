@@ -14,6 +14,7 @@ from app.agents.auth import authenticate
 from app.database import get_engine, get_session
 from app.llm.models import Conversation, ConversationMessage
 from app.llm.routes import get_provider
+from app.llm.reasoning import final_answer_stream, visible_answer
 
 router = APIRouter(prefix='/conversations', tags=['conversations'])
 logger = logging.getLogger(__name__)
@@ -27,6 +28,7 @@ class CreateConversation(BaseModel):
 
 class SendMessage(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
+    thinking: bool = False
 
 
 async def owned(session: AsyncSession, conversation_id: UUID, owner: str) -> Conversation:
@@ -54,7 +56,7 @@ async def create_conversation(body: CreateConversation, owner: Owner, session: S
 async def messages(conversation_id: UUID, owner: Owner, session: Session) -> list[dict]:
     await owned(session, conversation_id, owner)
     items = (await session.scalars(select(ConversationMessage).where(ConversationMessage.conversation_id == conversation_id).order_by(ConversationMessage.created_at, ConversationMessage.id))).all()
-    return [{'role': item.role, 'text': item.content} for item in items]
+    return [{'role': item.role, 'text': visible_answer(item.content) if item.role == 'assistant' else item.content} for item in items]
 
 
 @router.delete('/{conversation_id}', status_code=204)
@@ -81,9 +83,9 @@ async def stream_conversation(conversation_id: UUID, body: SendMessage, owner: O
                     db.add(ConversationMessage(conversation_id=conversation_id, role='user', content=body.message))
                     await db.commit()
                     previous = (await db.scalars(select(ConversationMessage).where(ConversationMessage.conversation_id == conversation_id).order_by(ConversationMessage.created_at.desc(), ConversationMessage.id.desc()).limit(20))).all()
-                    history = [(item.role, item.content) for item in reversed(previous)]
+                    history = [(item.role, visible_answer(item.content) if item.role == 'assistant' else item.content) for item in reversed(previous)]
                     parts = []
-                    async for part in get_provider().stream_history(history):
+                    async for part in final_answer_stream(get_provider().stream_history(history, thinking=body.thinking)):
                         parts.append(part)
                         yield f"data: {json.dumps({'token': part}, ensure_ascii=False)}\n\n"
                     db.add(ConversationMessage(conversation_id=conversation_id, role='assistant', content=''.join(parts)))
