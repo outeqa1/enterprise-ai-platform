@@ -1,0 +1,266 @@
+{
+  "dataset": "data/orion_evaluation.json",
+  "k": 3,
+  "retrieval": {
+    "dense": {
+      "all": {
+        "precision_at_k": 0.6666666666666666,
+        "recall_at_k": 1.0,
+        "mrr_at_k": 1.0,
+        "ndcg_at_k": 0.9732402630493958
+      },
+      "en": {
+        "precision_at_k": 0.6666666666666666,
+        "recall_at_k": 1.0,
+        "mrr_at_k": 1.0,
+        "ndcg_at_k": 0.9732402630493958
+      },
+      "ru": {
+        "precision_at_k": 0.6666666666666666,
+        "recall_at_k": 1.0,
+        "mrr_at_k": 1.0,
+        "ndcg_at_k": 0.9732402630493958
+      }
+    },
+    "bm25": {
+      "all": {
+        "precision_at_k": 0.38888888888888884,
+        "recall_at_k": 0.5833333333333334,
+        "mrr_at_k": 1.0,
+        "ndcg_at_k": 0.677622660637882
+      },
+      "en": {
+        "precision_at_k": 0.3333333333333333,
+        "recall_at_k": 0.5,
+        "mrr_at_k": 1.0,
+        "ndcg_at_k": 0.6131471927654584
+      },
+      "ru": {
+        "precision_at_k": 0.4444444444444444,
+        "recall_at_k": 0.6666666666666666,
+        "mrr_at_k": 1.0,
+        "ndcg_at_k": 0.7420981285103055
+      }
+    },
+    "hybrid": {
+      "all": {
+        "precision_at_k": 0.5,
+        "recall_at_k": 0.75,
+        "mrr_at_k": 1.0,
+        "ndcg_at_k": 0.7931937279074271
+      },
+      "en": {
+        "precision_at_k": 0.5555555555555555,
+        "recall_at_k": 0.8333333333333334,
+        "mrr_at_k": 1.0,
+        "ndcg_at_k": 0.8442893273045486
+      },
+      "ru": {
+        "precision_at_k": 0.4444444444444444,
+        "recall_at_k": 0.6666666666666666,
+        "mrr_at_k": 1.0,
+        "ndcg_at_k": 0.7420981285103055
+      }
+    }
+  },
+  "answers": [
+    {
+      "id": "vacation_en",
+      "language": "en",
+      "baseline_numeric_match": false,
+      "rag_numeric_match": true,
+      "citation_relevant": true,
+      "baseline_seconds": 3.65,
+      "rag_seconds": 1.408,
+      "rag_error": null,
+      "baseline_answer": "Okay, the user is asking about how many paid vacation days Orion employees receive. Hmm, first I need to figure out what \"Orion\" refers to here. There are a few possibilities. \n\nThe most common one is Orion Health, which is a company that provides HR software. But Orion could also be a different company or even a role in some contexts. Wait, the user said \"Orion employees,\" so it's probably a company name. \n\nI recall that Orion Health is a well-known company in the HR tech space. They have a policy about paid time off. Let me think... I remember that Orion Health typically offers 20 days of paid vacation per year for full-time employees. But I should double-check that because policies can vary. \n\nWait, maybe the user meant something else? Like Orion in a different industry? For example, there's Orion Space Systems or Orion Corporation, but those are less common. The user didn't specify, so I should focus on the most likely candidate. \n\nAlso, the user might be an employee or someone considering a job there. They probably want to know their vacation entitlement for planning purposes. Maybe they're comparing companies or preparing for a job interview. \n\nI should mention that policies can change, so it's",
+      "rag_answer": "Orion employees receive 24 paid vacation days per calendar year. [1]",
+      "sources": [
+        {
+          "reference": 1,
+          "document_id": "81ca0b87-8b0e-4f07-81c7-9b4a0b4af0c4",
+          "title": "[DEMO] orion_vacation_en.docx",
+          "page": null,
+          "quotes": [
+            "Employees receive 24 paid vacation days per calendar year."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vacation_ru",
+      "language": "ru",
+      "baseline_numeric_match": false,
+      "rag_numeric_match": false,
+      "citation_relevant": false,
+      "baseline_seconds": 4.612,
+      "rag_seconds": 1.758,
+      "rag_error": null,
+      "baseline_answer": "Хорошо, мне нужно определить, сколько дней оплачиваемого отпуска предоставляется сотрудникам Orion. Сначала я подумаю, что такое Orion. Возможно, это компания или организация. Но в контексте вопроса, вероятно, имеется в виду Orion как название компании, например, в России есть компания Orion, но не уверен. Или, может быть, это опечатка и имеется в виду что-то другое, например, \"Orion\" в контексте отпуска в каком-то государстве.\n\nНо в России обычно отпуск оплачивается по определенным правилам. Например, в России сотрудникам предоставляется 28 дней оплачиваемого отпуска в год. Но это стандартный срок для России. Однако, если речь идет о конкретной компании Orion, то это может отличаться.\n\nНо, возможно, вопрос касается компании Orion, которая является частью какого-то другого контекста. Например, в некоторых странах есть компании с именем Orion, но в России, возможно, Orion — это название компании, которая использует стандартные правила от",
+      "rag_answer": "Insufficient verifiable citations in the generated answer.",
+      "sources": []
+    },
+    {
+      "id": "finance_en",
+      "language": "en",
+      "baseline_numeric_match": false,
+      "rag_numeric_match": true,
+      "citation_relevant": true,
+      "baseline_seconds": 4.823,
+      "rag_seconds": 3.349,
+      "rag_error": null,
+      "baseline_answer": "Okay, the user is asking about the Q1 2026 operating surplus in US dollars. Hmm, that's a tricky one because we're currently in 2023, and Q1 2026 hasn't happened yet. \n\nFirst, I need to check if this is a real question or if there's some misunderstanding. The user might be confused about the timeline—maybe they meant Q1 2024 or 2025? Or perhaps they're referring to some hypothetical scenario? \n\nI recall that operating surplus is a financial term usually used for businesses or governments, not a standard economic indicator for the whole country. The US government doesn't report \"operating surplus\" in that way—it's more about budget deficits/surpluses. \n\nAlso, the user specified \"US dollars,\" which is fine, but the year 2026 is way in the future. No official data exists for that period. I should explain why this question can't be answered right now. \n\nThe user might be a student working on a project, or maybe someone who heard a prediction about future economic data. They could be frustrated if they expected a quick answer. I should be clear but gentle—no point making them feel",
+      "rag_answer": "The Q1 2026 operating surplus in US dollars was USD 600,000 [1]",
+      "sources": [
+        {
+          "reference": 1,
+          "document_id": "d86f5955-2a22-4945-b2ea-f4fa91296267",
+          "title": "[DEMO] orion_finance_en.txt",
+          "page": null,
+          "quotes": [
+            "Q1 2026 revenue was USD 2,400,000 and operating expenses were USD 1,800,000. The resulting operating surplus was USD 600,000."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "finance_ru",
+      "language": "ru",
+      "baseline_numeric_match": false,
+      "rag_numeric_match": true,
+      "citation_relevant": true,
+      "baseline_seconds": 4.858,
+      "rag_seconds": 3.768,
+      "rag_error": null,
+      "baseline_answer": "Хорошо, мне нужно найти операционный профицит за первый квартал 2026 года в долларах. Но сначала я должен понять, что такое операционный профицит. Операционный профицит — это разница между доходами и расходами компании за определенный период, то есть чистая прибыль от операций. Но в контексте экономики, возможно, имеется в виду государственный операционный профицит, то есть разница между государственными доходами и расходами.\n\nОднако, проблема в том, что сейчас мы находимся в 2023 году, и данные за первый квартал 2026 года еще не существуют. То есть, такой вопрос не имеет практического ответа, потому что данные за 2026 год еще не были собраны и не опубликованы. Возможно, это вопрос теоретический или тестовый, где нужно объяснить, что данные не доступны.\n\nНо давайте проверим. Вопрос на русском языке: \"Каков операционный профицит за первый к",
+      "rag_answer": "Операционный профицит за первый квартал 2026 года составляет 600 000 долларов США [1]\nВыручка за I квартал 2026 года составила 2 400 000 долларов США, операционные расходы — 1 800 000 долларов [2]",
+      "sources": [
+        {
+          "reference": 1,
+          "document_id": "b0200da5-ce8c-4de5-8a96-2eafc25acfc9",
+          "title": "[DEMO] orion_finance_ru.md",
+          "page": null,
+          "quotes": [
+            "операционный профицит — 600 000 долларов.\r\n\r\nДемонстрационный документ. Дата вступления: 1 января 2026 года."
+          ]
+        },
+        {
+          "reference": 2,
+          "document_id": "b0200da5-ce8c-4de5-8a96-2eafc25acfc9",
+          "title": "[DEMO] orion_finance_ru.md",
+          "page": null,
+          "quotes": [
+            "# Orion Technologies — Финансовый отчёт за I квартал 2026\r\n\r\nВыручка за I квартал 2026 года составила 2 400 000 долларов США, операционные расходы — 1 800 000 долларов,"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "project_en",
+      "language": "en",
+      "baseline_numeric_match": false,
+      "rag_numeric_match": true,
+      "citation_relevant": false,
+      "baseline_seconds": 3.206,
+      "rag_seconds": 3.297,
+      "rag_error": null,
+      "baseline_answer": "Okay, the user is asking about the Project Atlas budget in US dollars. Hmm, that's a bit tricky because I don't recall any major government or well-known project called \"Project Atlas\" that has a publicly disclosed budget. \n\nFirst, I should consider possible contexts. Maybe they meant something else? Like the Atlas V rocket? But that's a SpaceX rocket, not a project budget. Or perhaps they're thinking of the Atlas missile program from the Cold War era? But that's not a current project. \n\nWait—could this be about the Atlas project in the context of the US space program? Like the Apollo program? No, Apollo was different. Or maybe it's a typo for \"Project Apollo\"? But the user specifically said \"Atlas.\" \n\nAnother angle: in recent years, there's been a lot of talk about AI projects. Oh! There's a project called \"Atlas\" by OpenAI? But that's not a budget figure. Or maybe they're referring to the Atlas AI model? But again, no public budget numbers. \n\nI should also check if there's any obscure government project. Like, the US has a \"Project Atlas\" in the context of the Department of Defense? But I don't think that's a real project name.",
+      "rag_answer": "Project Atlas has an approved budget of USD 120,000. [1]\nProject Atlas runs from 1 April to 30 September 2026 with an approved budget of 120 000 dollars. [2]\nThe monthly service fee is USD 3,000. [3]",
+      "sources": [
+        {
+          "reference": 1,
+          "document_id": "1534eed2-87fb-4c52-9bbf-c91c3a19cb1b",
+          "title": "[DEMO] orion_project_en.docx",
+          "page": null,
+          "quotes": [
+            "Project Atlas runs from 1 April to 30 September 2026 with an approved budget of USD 120,000."
+          ]
+        },
+        {
+          "reference": 2,
+          "document_id": "79b3bb2a-9d91-4fd9-ac48-67a56585aea7",
+          "title": "[DEMO] orion_project_ru.txt",
+          "page": null,
+          "quotes": [
+            "Проект Atlas выполняется с 1 апреля по 30 сентября 2026 года; утверждённый бюджет — 120 000 долларов США."
+          ]
+        },
+        {
+          "reference": 3,
+          "document_id": "275f6102-fe58-4fdf-b0d8-d97cfe9a6cde",
+          "title": "[DEMO] orion_agreement_en.txt",
+          "page": null,
+          "quotes": [
+            "The monthly service fee is USD 3,000."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "project_ru",
+      "language": "ru",
+      "baseline_numeric_match": false,
+      "rag_numeric_match": true,
+      "citation_relevant": true,
+      "baseline_seconds": 3.204,
+      "rag_seconds": 2.658,
+      "rag_error": null,
+      "baseline_answer": "Хорошо, мне нужно определить бюджет проекта Atlas в долларах США. Сначала я должен понять, о каком проекте идет речь. В английском языке \"Atlas\" может относиться к разным проектам. Например, есть проект Atlas в космической отрасли, но, возможно, имеется в виду что-то другое.\n\nПодожду, в контексте проектов в IT или науке есть проект Atlas, но, возможно, это проект по космосу. Например, NASA имеет проекты, но не уверен. Или, может быть, это проект в области искусственного интеллекта? Например, есть проекты, связанные с AI, но не уверен.\n\nЕще есть проект Atlas от компании Tesla, который является электромобильным автомобилем. Но это не бюджет проекта, а сам автомобиль. Возможно, вопрос о космическом проекте.\n\nПодожду, в космической отрасли есть проект Atlas, например, ракета Atlas V от компании United Launch Alliance. Но бюджет проекта ракеты Atlas V — это сложный вопрос, потому что бюджеты",
+      "rag_answer": "Проект Atlas имеет утверждённый бюджет в 120 000 долларов США [1] [2]",
+      "sources": [
+        {
+          "reference": 1,
+          "document_id": "79b3bb2a-9d91-4fd9-ac48-67a56585aea7",
+          "title": "[DEMO] orion_project_ru.txt",
+          "page": null,
+          "quotes": [
+            "Проект Atlas выполняется с 1 апреля по 30 сентября 2026 года; утверждённый бюджет — 120 000 долларов США."
+          ]
+        },
+        {
+          "reference": 2,
+          "document_id": "1534eed2-87fb-4c52-9bbf-c91c3a19cb1b",
+          "title": "[DEMO] orion_project_en.docx",
+          "page": null,
+          "quotes": [
+            "Project Atlas runs from 1 April to 30 September 2026 with an approved budget of USD 120,000."
+          ]
+        }
+      ]
+    }
+  ],
+  "routing": [
+    {
+      "prompt": "Count words: \"one two three\"",
+      "expected": "tool",
+      "actual": "tool"
+    },
+    {
+      "prompt": "Посчитай слова: «один два три»",
+      "expected": "tool",
+      "actual": "tool"
+    },
+    {
+      "prompt": "Find in documents vacation policy",
+      "expected": "rag",
+      "actual": "rag"
+    },
+    {
+      "prompt": "Найди в документах политику отпусков",
+      "expected": "rag",
+      "actual": "rag"
+    }
+  ],
+  "tools": [
+    {
+      "language": "en",
+      "expected": 3,
+      "actual": "meta=None content=[TextContent(type='text', text='3', annotations=None, meta=None)] structuredContent={'result': 3} isError=False"
+    },
+    {
+      "language": "ru",
+      "expected": 3,
+      "actual": "meta=None content=[TextContent(type='text', text='3', annotations=None, meta=None)] structuredContent={'result': 3} isError=False"
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 import json
 import hashlib
 import logging
+import re
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
@@ -20,7 +21,7 @@ from app.agents.auth import authenticate
 from app.database import get_session
 from app.models import Document
 from app.rag.ingestion import extract_pages
-from app.rag.grounding import GroundedResponse, filter_injection, validate_claims, group_claims
+from app.rag.grounding import GroundedResponse, filter_injection, validate_claims, group_claims, possible_numeric_conflicts
 from app.nlp.embeddings import get_embedder
 from app.rag.models import SourcePage, DocumentChunk
 from app.rag.metrics import evaluate_retrieval
@@ -181,6 +182,11 @@ async def ask(body: QuestionRequest, session: Session, owner: Owner) -> dict:
         similarities = [[1.0]]
     groups = group_claims(claims, similarities)
     answer = "\n".join(f"{group[0].claim} " + " ".join(f"[{ref}]" for ref in dict.fromkeys(claim.reference for claim in group)) for group in groups)
+    conflicts = possible_numeric_conflicts(claims)
+    if conflicts:
+        refs = list(dict.fromkeys(ref for pair in conflicts for ref in pair))
+        label = "Источники могут противоречить друг другу:" if re.search(r"[А-Яа-яЁё]", body.query) else "Sources may conflict:"
+        answer = label + " " + " ".join(f"[{ref}]" for ref in refs) + "\n" + answer
     cited = {claim.reference for claim in claims}
     sources = [{"reference": i, "document_id": result["document_id"], "title": result["title"], "page": result["page"],
                 "quotes": list(dict.fromkeys(claim.quote for claim in claims if claim.reference == i))}

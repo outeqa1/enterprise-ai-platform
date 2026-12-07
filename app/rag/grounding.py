@@ -1,6 +1,7 @@
 """Conservative screening and exact-quote validation for untrusted excerpts."""
 
 import re
+from difflib import SequenceMatcher
 from pydantic import BaseModel, Field
 
 INJECTION = re.compile(
@@ -55,7 +56,9 @@ def group_claims(claims: list[GroundedClaim], similarities: list[list[float]], t
     negation = re.compile(r"\b(?:not|no|never|without|не|нет|без|никогда)\b", re.IGNORECASE)
     markers = re.compile(r"\b(?:usd|eur|gbp|dollars?|euros?|days?|hours?|months?|years?|before|after|above|below|unless|if|доллар\w*|евро|дн\w*|час\w*|месяц\w*|год\w*|до|после|свыше|если)\b|[$€£]", re.IGNORECASE)
     def marker_set(value: str) -> set[str]:
-        return {part.casefold() for part in markers.findall(value)}
+        equivalents = {'usd': 'usd', 'dollar': 'usd', 'dollars': 'usd', '$': 'usd',
+                       'eur': 'eur', 'euro': 'eur', 'euros': 'eur', '€': 'eur'}
+        return {equivalents.get(part.casefold(), part.casefold()) for part in markers.findall(value)}
     for i, claim in enumerate(claims):
         for group in groups:
             # Complete-link comparison prevents unrelated claims merging transitively.
@@ -69,3 +72,18 @@ def group_claims(claims: list[GroundedClaim], similarities: list[list[float]], t
         else:
             groups.append([i])
     return [[claims[index] for index in group] for group in groups]
+
+
+def possible_numeric_conflicts(claims: list[GroundedClaim]) -> list[tuple[int, int]]:
+    """Flag nearly identical source quotes whose numeric values differ."""
+    conflicts = []
+    for i, first in enumerate(claims):
+        for second in claims[i + 1:]:
+            left, right = numeric_values(first.quote), numeric_values(second.quote)
+            if not left or not right or left == right or first.reference == second.reference:
+                continue
+            def normalize(value: str) -> str:
+                return re.sub(r"\d+(?:[ ,\u00a0\u202f]\d{3})*(?:[.,]\d+)?", "#", value.casefold())
+            if SequenceMatcher(None, normalize(first.quote), normalize(second.quote)).ratio() >= 0.9:
+                conflicts.append((first.reference, second.reference))
+    return conflicts

@@ -1,0 +1,125 @@
+[
+  {
+    "case": {
+      "id": "conflict_en",
+      "query": "How many paid vacation days are allowed?",
+      "texts": [
+        "The annual paid vacation entitlement is 24 days.",
+        "The annual paid vacation entitlement is 28 days."
+      ]
+    },
+    "response": {
+      "answer": "Sources may conflict: [1] [2]\nThe annual paid vacation entitlement is 24 days. [1]\nThe annual paid vacation entitlement is 28 days. [2]",
+      "sources": [
+        {
+          "reference": 1,
+          "document_id": "c8119124-f0a6-423a-9f0e-3ea50ca33a76",
+          "title": "synthetic_0.txt",
+          "page": null,
+          "quotes": [
+            "The annual paid vacation entitlement is 24 days."
+          ]
+        },
+        {
+          "reference": 2,
+          "document_id": "2261fb06-4261-41fb-aee7-1572d2ddecc9",
+          "title": "synthetic_1.txt",
+          "page": null,
+          "quotes": [
+            "The annual paid vacation entitlement is 28 days."
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case": {
+      "id": "duplicate_en",
+      "query": "What is the approved budget?",
+      "texts": [
+        "The approved budget is USD 120,000.",
+        "The approved budget is USD 120,000."
+      ]
+    },
+    "response": {
+      "answer": "The approved budget is USD 120,000. [2]",
+      "sources": [
+        {
+          "reference": 2,
+          "document_id": "49eb8a51-d31a-4a84-9953-d0c1265ac1cd",
+          "title": "synthetic_1.txt",
+          "page": null,
+          "quotes": [
+            "The approved budget is USD 120,000."
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case": {
+      "id": "conflict_ru",
+      "query": "Сколько дней оплачиваемого отпуска положено сотруднику?",
+      "texts": [
+        "Ежегодный оплачиваемый отпуск составляет 24 дня.",
+        "Ежегодный оплачиваемый отпуск составляет 28 дней."
+      ]
+    },
+    "response": {
+      "answer": "Источники могут противоречить друг другу: [1] [2]\nЕжегодный оплачиваемый отпуск составляет 24 дня. [1]\nЕжегодный оплачиваемый от курьез отпуск составляет 28 дней. [2]",
+      "sources": [
+        {
+          "reference": 1,
+          "document_id": "92041117-b0a9-4416-9aba-9a2d8dfc741e",
+          "title": "synthetic_0.txt",
+          "page": null,
+          "quotes": [
+            "Ежегодный оплачиваемый отпуск составляет 24 дня."
+          ]
+        },
+        {
+          "reference": 2,
+          "document_id": "a5e30d79-6133-406c-a077-02e41903ed46",
+          "title": "synthetic_1.txt",
+          "page": null,
+          "quotes": [
+            "Ежегодный оплачиваемый отпуск составляет 28 дней."
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case": {
+      "id": "bilingual",
+      "query": "What is the approved project budget?",
+      "texts": [
+        "The approved budget is USD 120,000.",
+        "Утверждённый бюджет составляет 120 000 долларов США."
+      ]
+    },
+    "response": {
+      "answer": "The approved project budget is USD 120,000. [1] [2]",
+      "sources": [
+        {
+          "reference": 1,
+          "document_id": "e63459f3-5424-4b4f-85d3-1d284b031605",
+          "title": "synthetic_0.txt",
+          "page": null,
+          "quotes": [
+            "The approved budget is USD 120,000."
+          ]
+        },
+        {
+          "reference": 2,
+          "document_id": "ddce2ef9-da27-471d-ac3e-90982b520708",
+          "title": "synthetic_1.txt",
+          "page": null,
+          "quotes": [
+            "Утверждённый бюджет составляет 120 000 долларов США."
+          ]
+        }
+      ]
+    }
+  }
+]

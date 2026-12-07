@@ -298,3 +298,64 @@ def test_group_claims_preserves_numbers_negation_and_all_references() -> None:
     similarity = [[1.0 for _ in claims] for _ in claims]
     grouped = group_claims(claims, similarity)
     assert [[claim.reference for claim in group] for group in grouped] == [[1, 2], [3], [4]]
+
+
+def test_numeric_conflicts_are_flagged_without_merging() -> None:
+    from app.rag.grounding import GroundedClaim, possible_numeric_conflicts
+
+    claims = [
+        GroundedClaim(claim=text, reference=i + 1, quote=text)
+        for i, text in enumerate(
+            ["The annual entitlement is 24 days.", "The annual entitlement is 28 days."]
+        )
+    ]
+    assert possible_numeric_conflicts(claims) == [(1, 2)]
+
+
+@pytest.mark.anyio
+async def test_answer_surfaces_conflicting_quotes_with_both_sources(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import torch
+    from app.rag import routes
+    from app.rag.grounding import GroundedClaim, GroundedResponse
+
+    quotes = [
+        "The annual entitlement is 24 days.",
+        "The annual entitlement is 28 days.",
+    ]
+
+    async def fake_search(*args, **kwargs):
+        return [
+            {"document_id": str(uuid4()), "title": f"{i}.txt", "page": None, "text": q}
+            for i, q in enumerate(quotes)
+        ]
+
+    class FakeModel:
+        def __init__(self, **kwargs):
+            pass
+
+        def with_structured_output(self, *args, **kwargs):
+            return self
+
+        async def ainvoke(self, *args, **kwargs):
+            return GroundedResponse(
+                claims=[
+                    GroundedClaim(claim=q, quote=q, reference=i + 1)
+                    for i, q in enumerate(quotes)
+                ]
+            )
+
+    class FakeEmbedder:
+        def encode(self, texts):
+            return torch.eye(len(texts))
+
+    monkeypatch.setattr(routes, "search", fake_search)
+    monkeypatch.setattr(routes, "ChatOllama", FakeModel)
+    monkeypatch.setattr(routes, "get_embedder", lambda: FakeEmbedder())
+    result = await routes.ask(
+        routes.QuestionRequest(query="How many vacation days?"), None, "owner"
+    )
+    assert "Sources may conflict:" in result["answer"]
+    assert "24 days" in result["answer"] and "28 days" in result["answer"]
+    assert {source["reference"] for source in result["sources"]} == {1, 2}
