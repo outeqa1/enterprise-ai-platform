@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('workspace interface', () => {
   it('switches sections and languages', () => {
@@ -20,5 +20,13 @@ describe('workspace interface', () => {
     expect(container.querySelector('.app')?.classList.contains('dark')).toBe(true)
     expect(screen.getByLabelText('Message')).toBeTruthy()
     expect((screen.getByRole('button', { name: /Send/ }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('confirms authentication only after the API accepts the token', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('[]')))
+    render(<App />)
+    fireEvent.change(screen.getByLabelText('Access token'), { target: { value: 'token' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Set token' }))
+    expect(await screen.findByText('Authenticated')).toBeTruthy()
   })
 })

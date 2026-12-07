@@ -1,6 +1,6 @@
 export type DocumentItem = { id: string; title: string; content: string; source: string | null }
 export type Source = { reference: number; title: string; page: number | null; quotes: string[] }
-export type AgentRun = { thread_id: string; status: string; result?: string; error?: string; approval?: { plan: string; route: string; request: string } }
+export type AgentRun = { thread_id: string; status: string; result?: string; error?: string; events?: string[]; approval?: { plan: string; route: string; request: string } }
 
 export async function request<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)

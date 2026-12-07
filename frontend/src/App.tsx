@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import './App.css'
 import { Workspace } from './Workspace'
+import { request } from './api'
 
 type Language = 'en' | 'ru'
 type Section = 'chat' | 'documents' | 'rag' | 'classification' | 'agents'
@@ -22,6 +23,7 @@ function App() {
   const [tokenDraft, setTokenDraft] = useState('')
   const [token, setToken] = useState('')
   const [sessionVersion, setSessionVersion] = useState(0)
+  const [authError, setAuthError] = useState(false)
   const t = labels[language]
   const help = { chat: t.chatHelp, documents: t.documentsHelp, rag: t.ragHelp, classification: t.classificationHelp, agents: t.agentsHelp }
   return <div className={`app ${dark ? 'dark' : ''}`}>
@@ -30,7 +32,7 @@ function App() {
       <div className="sidebar-bottom"><div className="status"><i />{t.secure}</div><p>AI WORKSPACE <span> / 01</span></p></div></aside>
     <main><header className="topbar"><div className="breadcrumb">{language === 'en' ? 'Workspace' : 'Рабочая область'} <span>/</span> <strong>{t[section]}</strong></div><div className="controls"><button onClick={() => setLanguage(language === 'en' ? 'ru' : 'en')} aria-label={t.language}>{language.toUpperCase()} ⌄</button><button onClick={() => setDark(!dark)} aria-label={dark ? t.light : t.dark}>{dark ? '☀' : '☾'}</button><span className="avatar">AI</span></div></header>
       <div className="content"><div className="eyebrow"><span /> {t.secure}</div><h1>{section === 'chat' ? t.welcome : t[section]}</h1><p className="intro">{section === 'chat' ? t.subtitle : help[section]}</p>
-        <form className="token-form" onSubmit={event => { event.preventDefault(); setToken(tokenDraft); setTokenDraft(''); setSessionVersion(value => value + 1) }}><label htmlFor="access-token">{language === 'en' ? 'Access token' : 'Токен доступа'}</label><input id="access-token" type="password" autoComplete="off" value={tokenDraft} onChange={event => setTokenDraft(event.target.value)} /><button>{language === 'en' ? 'Set token' : 'Установить токен'}</button><button type="button" onClick={() => { setToken(''); setTokenDraft(''); setSessionVersion(value => value + 1) }}>{language === 'en' ? 'Clear' : 'Очистить'}</button></form>
+        <form className="token-form" onSubmit={event => { event.preventDefault(); void request('/documents?limit=1', tokenDraft).then(() => { setToken(tokenDraft); setTokenDraft(''); setAuthError(false); setSessionVersion(value => value + 1) }).catch(() => { setToken(''); setAuthError(true); setSessionVersion(value => value + 1) }) }}><label htmlFor="access-token">{language === 'en' ? 'Access token' : 'Токен доступа'}</label><input id="access-token" type="password" autoComplete="off" value={tokenDraft} onChange={event => setTokenDraft(event.target.value)} /><button>{language === 'en' ? 'Set token' : 'Установить токен'}</button><button type="button" onClick={() => { setToken(''); setTokenDraft(''); setAuthError(false); setSessionVersion(value => value + 1) }}>{language === 'en' ? 'Clear' : 'Очистить'}</button><span role="status">{token ? (language === 'en' ? 'Authenticated' : 'Авторизация успешна') : authError ? (language === 'en' ? 'Authentication failed' : 'Ошибка авторизации') : ''}</span></form>
         <div className="layout"><section className="panel main-panel"><div className="panel-header"><div><span className="panel-symbol">✳</span><strong>{t[section]}</strong></div><span className="badge">{t.secure}</span></div><Workspace key={sessionVersion} section={section} language={language} token={token} /></section>
         <aside className="info"><div className="info-top">✳ <span>ENTERPRISE AI</span></div><h3>{t.title}</h3><p>{t.description}</p><div className="info-line" /><div className="feature"><span>01</span> {t.documents}</div><div className="feature"><span>02</span> {t.rag}</div><div className="feature"><span>03</span> {t.agents}</div></aside></div>
       </div></main></div>

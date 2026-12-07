@@ -11,6 +11,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_ollama import ChatOllama
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from app.config import get_settings
 from app.agents.auth import authenticate
@@ -18,9 +19,9 @@ from app.database import get_session
 from app.models import Document
 from app.rag.ingestion import extract_pages
 from app.rag.grounding import GroundedResponse, filter_injection, validate_claims
-from app.rag.models import SourcePage
+from app.rag.models import SourcePage, DocumentChunk
 from app.rag.metrics import evaluate_retrieval
-from app.rag.service import ReconciliationError, index_document, reconcile_qdrant, search
+from app.rag.service import ReconciliationError, content_hash, index_document, reconcile_qdrant, search
 
 router = APIRouter(prefix="/rag", tags=["rag"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -93,6 +94,16 @@ async def index(document_id: UUID, body: IndexRequest, session: Session, owner: 
     except ReconciliationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"document_id": document_id, "chunks": count}
+
+
+@router.get("/documents/{document_id}/status")
+async def indexing_status(document_id: UUID, session: Session, owner: Owner) -> dict:
+    document = await session.scalar(select(Document).where(Document.id == document_id, Document.owner_id == owner))
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    hashes = (await session.scalars(select(DocumentChunk.content_hash).where(DocumentChunk.document_id == document_id))).all()
+    status = 'not_indexed' if not hashes else 'indexed' if all(value == content_hash(document.content) for value in hashes) else 'stale'
+    return {'status': status}
 
 
 @router.post("/search")

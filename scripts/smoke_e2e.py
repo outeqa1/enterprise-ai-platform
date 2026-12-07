@@ -27,6 +27,7 @@ async def cleanup(owner: str, collection: str) -> None:
         async with engine.begin() as connection:
             chunks_exist = bool(await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM document_chunks c JOIN documents d ON c.document_id = d.id WHERE d.owner_id = :owner)"), {"owner": owner}))
             await connection.execute(text("DELETE FROM documents WHERE owner_id = :owner"), {"owner": owner})
+            await connection.execute(text("DELETE FROM conversations WHERE owner_id = :owner"), {"owner": owner})
             runs = (await connection.execute(text("SELECT id FROM agent_runs WHERE owner_id = :owner"), {"owner": owner})).scalars().all()
             for run in runs:
                 for table in ("checkpoint_writes", "checkpoint_blobs", "checkpoints"):
