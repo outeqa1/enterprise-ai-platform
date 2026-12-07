@@ -11,6 +11,8 @@ Develop the project in agreed stages. After each stage, report the outcome and c
 
 ## Current status
 
+- **Setup isolation:** Setup now checks PostgreSQL volumes for its own Compose project and resolves the configured backend image, enabling a separate clean-clone test without reusing another project?s volume. Clean-clone validation remains outstanding.
+
 - **Orion scenarios:** Added localized example prompts in the workspace and a scenario guide. Expected answers are synthetic ground truth, not measured performance. Actual-result screenshots and full scenario evaluation remain outstanding.
 
 - **Orion demo foundation:** Added 20 fictional English/Russian documents in PDF, DOCX, TXT and Markdown, owner-scoped demo membership, duplicate-safe import/removal and localized workspace controls. Migration and isolation passed against a disposable PostgreSQL database; real embedding/search was checked for two documents using a temporary Qdrant collection. Full 20-document import, broader scenarios and E2E remain to be verified.

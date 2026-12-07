@@ -35,7 +35,9 @@ try {
     if ($CheckOnly) { return }
     Step 'Configuring private local credentials'
     if (-not (Test-Path -LiteralPath '.env')) {
-        $volumes = & docker volume ls -q --filter 'label=com.docker.compose.volume=postgres_data'
+        $project = if ($env:COMPOSE_PROJECT_NAME) { $env:COMPOSE_PROJECT_NAME } else { ((Split-Path -Leaf $PSScriptRoot).ToLowerInvariant() -replace '[^a-z0-9_-]', '') }
+        if (-not $project) { throw 'Cannot determine the Compose project name. Set COMPOSE_PROJECT_NAME explicitly.' }
+        $volumes = & docker volume ls -q --filter 'label=com.docker.compose.volume=postgres_data' --filter "label=com.docker.compose.project=$project"
         if ($LASTEXITCODE -ne 0) { throw 'Could not inspect existing database volumes.' }
         if ($volumes) { throw 'A Compose PostgreSQL volume already exists. Restore its matching .env before setup; credentials must not be replaced.' }
         $password = New-RandomHex
@@ -64,15 +66,18 @@ try {
     }
     Step 'Building images and preparing local models'
     Run 'docker' @('compose', '--profile', 'app', 'build')
+    $composeConfig = & docker compose --profile app config --format json
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read the Compose configuration.' }
+    $backendImage = ($composeConfig | ConvertFrom-Json).services.backend.image
     New-Item -ItemType Directory -Force -Path 'models', 'artifacts' | Out-Null
     if ($needsEmbedding) {
-        Run 'docker' @('run', '--rm', '-v', "${PSScriptRoot}\models:/app/models", 'enterprise-ai-backend:local', 'python', '-m', 'app.nlp.download')
+        Run 'docker' @('run', '--rm', '-v', "${PSScriptRoot}\models:/app/models", $backendImage, 'python', '-m', 'app.nlp.download')
     }
     $classicExists = Test-Path 'artifacts\document_classifier.joblib'
     $neuralExists = Test-Path 'artifacts\neural_classifier.pt'
     if ($classicExists -xor $neuralExists) { throw 'Only one classifier exists. Back it up and resolve the incomplete artifacts manually before retrying.' }
     if (-not $classicExists) {
-        Run 'docker' @('run', '--rm', '-v', "${PSScriptRoot}\models:/app/models:ro", '-v', "${PSScriptRoot}\artifacts:/app/artifacts", 'enterprise-ai-backend:local', 'python', '-m', 'app.nlp.training')
+        Run 'docker' @('run', '--rm', '-v', "${PSScriptRoot}\models:/app/models:ro", '-v', "${PSScriptRoot}\artifacts:/app/artifacts", $backendImage, 'python', '-m', 'app.nlp.training')
     } else { Write-Host 'Existing classifiers retained.' }
     Step 'Starting platform'
     & (Join-Path $PSScriptRoot 'start.ps1')
