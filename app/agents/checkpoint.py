@@ -1,9 +1,11 @@
 """PostgreSQL checkpoints with restricted deserialization for the local graph."""
 
 import json
+import asyncio
 from contextlib import asynccontextmanager
 
 import ormsgpack
+import psycopg
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.types import Interrupt
@@ -47,5 +49,17 @@ class RestrictedSerializer(JsonPlusSerializer):
 async def persistent_graph():
     uri = get_settings().database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
     async with AsyncPostgresSaver.from_conn_string(uri, serde=RestrictedSerializer()) as saver:
-        await saver.setup()
+        # Serialize schema setup across workers and simultaneous first requests.
+        async with await psycopg.AsyncConnection.connect(uri, autocommit=True) as setup_connection:
+            for _ in range(600):
+                cursor = await setup_connection.execute('SELECT pg_try_advisory_lock(%s)', (73142918,))
+                if (await cursor.fetchone())[0]:
+                    break
+                await asyncio.sleep(0.1)
+            else:
+                raise TimeoutError('Checkpoint setup lock timed out')
+            try:
+                await saver.setup()
+            finally:
+                await setup_connection.execute('SELECT pg_advisory_unlock(%s)', (73142918,))
         yield build_graph(saver)

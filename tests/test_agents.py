@@ -101,6 +101,32 @@ async def test_review_handles_unreliable_model_and_missing_sources(monkeypatch):
     assert (await agent_graph.reviewer_agent({**cited, 'sources': []}))['status'] == 'failed'
 
 
+@pytest.mark.anyio
+async def test_background_run_reports_completed_stages(agent_env, monkeypatch):
+    monkeypatch.setattr(agent_graph, 'structured_decision', fake_decision)
+    thread_id = None
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+            response = await client.post('/agents/runs?background=true', headers=HEAD_A, json={'message': 'Classify a report'})
+            assert response.status_code == 200
+            thread_id = response.json()['thread_id']
+            for _ in range(100):
+                view = (await client.get(f'/agents/runs/{thread_id}', headers=HEAD_A)).json()
+                if view['status'] == 'awaiting_approval':
+                    break
+                await asyncio.sleep(0.05)
+            assert view['status'] == 'awaiting_approval'
+            assert view['events'] == ['router', 'planner']
+            assert (await client.get(f'/agents/runs/{thread_id}', headers=HEAD_B)).status_code == 404
+    finally:
+        if thread_id:
+            async with persistent_graph() as graph:
+                await graph.checkpointer.adelete_thread(thread_id)
+            async with async_sessionmaker(get_engine(), expire_on_commit=False)() as session:
+                await session.execute(delete(AgentRun).where(AgentRun.id == UUID(thread_id)))
+                await session.commit()
+
+
 def test_checkpoint_rejects_untrusted_constructor():
     encoded = ormsgpack.packb(["os", "system", {"command": "ignored"}])
     with pytest.raises(ValueError, match="disallowed"):

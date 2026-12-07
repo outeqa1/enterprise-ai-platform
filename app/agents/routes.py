@@ -2,23 +2,26 @@
 
 from typing import Annotated, Literal
 import logging
+import asyncio
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from langgraph.types import Command
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agents.auth import authenticate
 from app.agents.checkpoint import persistent_graph
 from app.agents.models import AgentMemory, AgentRun
 from app.database import get_session
+from app.database import get_engine
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 logger = logging.getLogger(__name__)
 Session = Annotated[AsyncSession, Depends(get_session)]
 Owner = Annotated[str, Depends(authenticate)]
+background_runs: set[asyncio.Task] = set()
 
 
 class RunRequest(BaseModel):
@@ -40,13 +43,13 @@ class MemoryRequest(BaseModel):
 def result_view(result: dict, thread_id: str) -> dict:
     pending = result.get("__interrupt__") or ()
     if pending:
-        return {"thread_id": thread_id, "status": "awaiting_approval", "approval": pending[0].value}
+        return {"thread_id": thread_id, "status": "awaiting_approval", "approval": pending[0].value, "events": result.get("events", [])}
     return {"thread_id": thread_id, "status": result.get("status", "failed"),
-            "result": result.get("result"), "sources": result.get("sources", []), "error": result.get("error")}
+            "result": result.get("result"), "sources": result.get("sources", []), "error": result.get("error"), "events": result.get("events", [])}
 
 
 @router.post("/runs")
-async def start_run(body: RunRequest, owner: Owner, session: Session) -> dict:
+async def start_run(body: RunRequest, owner: Owner, session: Session, background: bool = False) -> dict:
     thread_id = str(uuid4())
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 12}
     notes = []
@@ -60,6 +63,25 @@ async def start_run(body: RunRequest, owner: Owner, session: Session) -> dict:
     try:
         session.add(AgentRun(id=UUID(thread_id), owner_id=owner, status="starting"))
         await session.commit()
+        if background:
+            async def execute_background() -> None:
+                factory = async_sessionmaker(get_engine(), expire_on_commit=False)
+                try:
+                    async with persistent_graph() as graph:
+                        view = result_view(await graph.ainvoke(state, config), thread_id)
+                    status = view['status']
+                except Exception as exc:
+                    logger.error('Background agent failed: %s', type(exc).__name__)
+                    status = 'failed'
+                async with factory() as db:
+                    saved = await db.get(AgentRun, UUID(thread_id))
+                    if saved is not None:
+                        saved.status = status
+                        await db.commit()
+            task = asyncio.create_task(execute_background())
+            background_runs.add(task)
+            task.add_done_callback(background_runs.discard)
+            return {'thread_id': thread_id, 'status': 'starting', 'events': []}
         async with persistent_graph() as graph:
             view = result_view(await graph.ainvoke(state, config), thread_id)
         run = await session.get(AgentRun, UUID(thread_id))
@@ -108,12 +130,17 @@ async def get_run(thread_id: UUID, owner: Owner, session: Session) -> dict:
     run = await session.scalar(select(AgentRun).where(AgentRun.id == thread_id, AgentRun.owner_id == owner))
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found")
+    run_status = run.status
+    # Checkpointer setup may create indexes concurrently and must not wait on
+    # this request's open read transaction.
+    await session.rollback()
     async with persistent_graph() as graph:
         snapshot = await graph.aget_state({"configurable": {"thread_id": str(thread_id)}})
     if snapshot.next == ("approval",):
         pending = next((item for task in snapshot.tasks for item in task.interrupts), None)
-        return {"thread_id": str(thread_id), "status": "awaiting_approval", "approval": pending.value if pending else None}
-    return result_view(snapshot.values, str(thread_id)) if snapshot.values.get("status") else {"thread_id": str(thread_id), "status": run.status}
+        if pending:
+            return {"thread_id": str(thread_id), "status": "awaiting_approval", "approval": pending.value, "events": snapshot.values.get("events", [])}
+    return result_view(snapshot.values, str(thread_id)) if snapshot.values.get("status") else {"thread_id": str(thread_id), "status": run_status, "events": snapshot.values.get('events', [])}
 
 
 @router.post("/memories", status_code=201)
