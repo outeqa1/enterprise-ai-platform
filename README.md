@@ -4,6 +4,10 @@ A local-first, bilingual AI engineering portfolio project for document intellige
 
 [![CI](https://github.com/outeqa1/enterprise-ai-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/outeqa1/enterprise-ai-platform/actions/workflows/ci.yml) ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white) ![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white) ![Ollama](https://img.shields.io/badge/LLM-Ollama-black) ![License MIT](https://img.shields.io/badge/License-MIT-blue)
 
+[Screenshots](#screenshots) ? [Features](#key-features) ? [Quick Start](#quick-start) ? [Try the Demo](#try-the-demo) ? [Architecture](#architecture) ? [Tech Stack](#tech-stack) ? [Testing](#testing--benchmarks) ? [Documentation](#documentation) ? [Limitations](#known-limitations) ? [License](#license)
+
+## Screenshots
+
 ![Enterprise AI Platform workspace, light theme](docs/screenshots/workspace.png)
 
 <details>
@@ -20,6 +24,20 @@ A local-first, bilingual AI engineering portfolio project for document intellige
 - **Agent workflows:** LangGraph routing, human approval, PostgreSQL checkpoints, a restricted MCP tool and A2A task exchange.
 - **Workspace:** English/Russian interface, persistent user-scoped conversations, document management, light/dark themes and accessible controls.
 - **Observability:** Prometheus metrics and Grafana dashboard for API and selected AI operations.
+
+## Quick Start
+Requires Windows, Python 3.12, Git, Node.js, Docker Desktop and Ollama. Start Docker Desktop and Ollama first. From PowerShell:
+
+```powershell
+git clone https://github.com/outeqa1/enterprise-ai-platform.git
+cd enterprise-ai-platform
+.\setup.ps1
+```
+
+If script execution is blocked, use `powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1`; this changes only the new process. Setup asks before downloading missing models, builds images and initializes local credentials. A clean local clone was tested with isolated ports and an already installed Ollama/Qwen3; see [installation](docs/INSTALLATION.md) for details. Open [the workspace](http://127.0.0.1:8080), then sign in with the token in your private `.env`. Use `.\start.ps1` to start again and `.\stop.ps1` to stop without removing volumes. See [installation](docs/INSTALLATION.md).
+
+## Try the Demo
+Sign in, open **Documents**, and choose **Load Demo Workspace** to import and index fictional Orion Technologies documents. Ask ?How many paid vacation days are available?? in **Document Q&A** and inspect the source. Remove only demo-created records with **Remove demo**. See the [walkthrough and business scenarios](docs/DEMO.md).
 
 ## Architecture
 
@@ -48,29 +66,13 @@ flowchart LR
 | Agents and protocols | LangChain, LangGraph, MCP, A2A |
 | Operations and tests | Docker Compose, GitHub Actions, Prometheus, Grafana, Pytest, Playwright |
 
-## Quick Start
-
-Requires Windows with PowerShell, Docker Desktop and Git. Local inference additionally requires Ollama and separately obtained model files; see [model setup](docs/MODELS.md). From a PowerShell terminal:
-
-```powershell
-git clone https://github.com/outeqa1/enterprise-ai-platform.git
-Set-Location enterprise-ai-platform
-Copy-Item .env.example .env
-# Edit .env: configure a private database password, DATABASE_URL and AGENT_USERS_JSON.
-docker compose --profile app build
-docker compose --profile app up -d postgres qdrant
-docker compose --profile app run --rm --no-deps backend python -m alembic upgrade head
-docker compose --profile app up -d backend frontend a2a
-```
-
-Open [the workspace](http://127.0.0.1:8080) and sign in with a configured token; [Swagger UI](http://127.0.0.1:8000/docs) documents the API. Model-dependent features require local models and Ollama. Follow [installation and operation](docs/INSTALLATION.md) for credentials, model setup, monitoring and data persistence.
-
 ## Testing & Benchmarks
 
-Automated coverage includes Python, frontend, integration and browser checks, with model-dependent cases requiring local services and models. CI does not run all real-model scenarios. The bilingual retrieval evaluation uses only 12 synthetic questions; the recorded numbers are a smoke test, not a real-world quality claim. See [testing](docs/TESTING.md) and [benchmarks](docs/BENCHMARKS.md) for commands, results and caveats.
+Automated coverage includes Python, frontend, integration and browser checks, with model-dependent cases requiring local services and models. CI does not run all real-model scenarios. Retrieval evaluations use small synthetic sets; on the six-question Orion set the RAG numeric-answer proxy matched only one of three Russian answers. These checks are not a real-world quality claim. See [testing](docs/TESTING.md) and [benchmarks](docs/BENCHMARKS.md) for commands, results and caveats.
 
 ## Documentation
 
+- [Demo walkthrough](docs/DEMO.md)
 - [Installation and operation](docs/INSTALLATION.md)
 - [Architecture and integrations](docs/ARCHITECTURE.md)
 - [API reference](docs/API.md)

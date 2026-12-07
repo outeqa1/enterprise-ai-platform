@@ -1,4 +1,4 @@
-﻿# Orion Technologies demonstration
+# Orion Technologies demonstration
 
 Orion Technologies is a fictional company. Its documents, addresses and financial figures are synthetic and are not business advice. The examples demonstrate local document search and workflows; responses are probabilistic and must be checked against the cited source.
 
@@ -10,7 +10,9 @@ Orion Technologies is a fictional company. Its documents, addresses and financia
 4. Open **Classification** or **Agents** and select an example. Agent actions require approval; try both approval and rejection on separate runs.
 5. Select **Remove demo** under Documents to delete demo-created records only. Existing personal duplicate documents are not adopted or removed. Qdrant cleanup is reconciled after deletion.
 
-The existing [workspace screenshot](screenshots/workspace.png) shows the application before demo initialization. Screenshots of real demo results have not yet been captured.
+The screenshot below shows an actual local Qwen3 RAG answer after indexing Orion documents in an isolated clean clone.
+
+![Orion vacation answer with source](screenshots/orion-rag-result.png)
 
 ## Business scenarios
 
