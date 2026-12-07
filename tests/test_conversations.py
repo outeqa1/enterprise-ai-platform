@@ -45,7 +45,7 @@ async def test_conversation_persistence_context_and_isolation(monkeypatch):
     chat_id = None
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
-            created = await client.post('/conversations', json={'title': 'Test'})
+            created = await client.post('/conversations', json={'title': 'New chat'})
             assert created.status_code == 201
             chat_id = created.json()['id']
             for index, message in enumerate(('Hello', 'What did I say?')):
@@ -53,6 +53,7 @@ async def test_conversation_persistence_context_and_isolation(monkeypatch):
                 assert 'event: done' in result.text
                 assert 'hidden' not in result.text and 'think' not in result.text
                 if index == 0:
+                    assert (await client.get('/conversations')).json()[0]['title'] == 'Hello'
                     # Existing records can predate reasoning filtering.
                     from sqlalchemy import update
                     from app.llm.models import ConversationMessage
@@ -63,10 +64,12 @@ async def test_conversation_persistence_context_and_isolation(monkeypatch):
                     assert displayed[-1]['text'] == 'answer'
             assert observed[-1] == [('user', 'Hello'), ('assistant', 'answer'), ('user', 'What did I say?')]
             assert len((await client.get(f'/conversations/{chat_id}/messages')).json()) == 4
+            assert (await client.patch(f'/conversations/{chat_id}', json={'title': 'Renamed'})).json()['title'] == 'Renamed'
             selected[0] = 'other_owner'
             assert (await client.get('/conversations')).json() == []
             assert (await client.get(f'/conversations/{chat_id}/messages')).status_code == 404
             assert (await client.delete(f'/conversations/{chat_id}')).status_code == 404
+            assert (await client.patch(f'/conversations/{chat_id}', json={'title': 'Other'})).status_code == 404
             selected[0] = owner
             assert (await client.delete(f'/conversations/{chat_id}')).status_code == 204
             chat_id = None

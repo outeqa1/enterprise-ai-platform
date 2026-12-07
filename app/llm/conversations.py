@@ -15,6 +15,7 @@ from app.database import get_engine, get_session
 from app.llm.models import Conversation, ConversationMessage
 from app.llm.routes import get_provider
 from app.llm.reasoning import final_answer_stream, visible_answer
+from app.observability import measure_operation
 
 router = APIRouter(prefix='/conversations', tags=['conversations'])
 logger = logging.getLogger(__name__)
@@ -29,6 +30,10 @@ class CreateConversation(BaseModel):
 class SendMessage(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     thinking: bool = False
+
+
+class RenameConversation(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
 
 
 async def owned(session: AsyncSession, conversation_id: UUID, owner: str) -> Conversation:
@@ -66,6 +71,16 @@ async def delete_conversation(conversation_id: UUID, owner: Owner, session: Sess
     return Response(status_code=204)
 
 
+@router.patch('/{conversation_id}')
+async def rename_conversation(conversation_id: UUID, body: RenameConversation, owner: Owner, session: Session) -> dict:
+    item = await owned(session, conversation_id, owner)
+    item.title = body.title.strip()
+    if not item.title:
+        raise HTTPException(status_code=422, detail='Title cannot be blank')
+    await session.commit()
+    return {'id': item.id, 'title': item.title}
+
+
 @router.post('/{conversation_id}/stream')
 async def stream_conversation(conversation_id: UUID, body: SendMessage, owner: Owner, session: Session) -> StreamingResponse:
     await owned(session, conversation_id, owner)
@@ -79,15 +94,19 @@ async def stream_conversation(conversation_id: UUID, body: SendMessage, owner: O
                 return
             try:
                 async with factory() as db:
-                    await owned(db, conversation_id, owner)
+                    conversation = await owned(db, conversation_id, owner)
+                    first = await db.scalar(select(ConversationMessage.id).where(ConversationMessage.conversation_id == conversation_id).limit(1))
+                    if first is None and conversation.title in {'New chat', 'Новый чат'}:
+                        conversation.title = body.message.strip().replace('\n', ' ')[:80] or conversation.title
                     db.add(ConversationMessage(conversation_id=conversation_id, role='user', content=body.message))
                     await db.commit()
                     previous = (await db.scalars(select(ConversationMessage).where(ConversationMessage.conversation_id == conversation_id).order_by(ConversationMessage.created_at.desc(), ConversationMessage.id.desc()).limit(20))).all()
                     history = [(item.role, visible_answer(item.content) if item.role == 'assistant' else item.content) for item in reversed(previous)]
                     parts = []
-                    async for part in final_answer_stream(get_provider().stream_history(history, thinking=body.thinking)):
-                        parts.append(part)
-                        yield f"data: {json.dumps({'token': part}, ensure_ascii=False)}\n\n"
+                    with measure_operation('llm_chat'):
+                        async for part in final_answer_stream(get_provider().stream_history(history, thinking=body.thinking)):
+                            parts.append(part)
+                            yield f"data: {json.dumps({'token': part}, ensure_ascii=False)}\n\n"
                     db.add(ConversationMessage(conversation_id=conversation_id, role='assistant', content=''.join(parts)))
                     await db.commit()
                     yield 'event: done\ndata: {}\n\n'

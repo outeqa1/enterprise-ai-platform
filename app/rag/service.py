@@ -18,6 +18,7 @@ from app.nlp.embeddings import get_embedder
 from app.rag.ingestion import Page, split_pages
 from app.rag.models import DocumentChunk, SourcePage
 from app.rag.rerank import get_reranker
+from app.observability import instrument_operation
 
 COLLECTION = os.environ.get("QDRANT_COLLECTION", "document_chunks_v1")
 MAX_CHUNKS = 10000
@@ -75,6 +76,7 @@ def rerank_hybrid(query: str, valid: dict, dense: list[str], limit: int, mode: s
              "rrf_score": candidates.get(item)} for item in unique]
 
 
+@instrument_operation('rag_index')
 async def index_document(session: AsyncSession, document_id: UUID, chunk_size: int, overlap: int, owner_id: str) -> int:
     await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": SYNC_LOCK_ID})
     document = await session.scalar(select(Document).where(Document.id == document_id, Document.owner_id == owner_id).with_for_update())
@@ -142,6 +144,7 @@ async def reconcile_qdrant(session: AsyncSession) -> dict[str, int]:
         await client.close()
 
 
+@instrument_operation('rag_search')
 async def search(session: AsyncSession, query: str, limit: int, backend: str = "pgvector", mode: str = "hybrid", rerank: bool = False, *, owner_id: str) -> list[dict]:
     if backend == "qdrant":
         try:

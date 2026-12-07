@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from app.observability import instrument_operation
 
 ALLOWED_TOOLS = frozenset({"count_words"})
 logger = logging.getLogger(__name__)
@@ -60,6 +61,7 @@ async def _call_local_tool(name: str, arguments: dict):
     raise RuntimeError("MCP server unavailable")
 
 
+@instrument_operation('mcp_tool')
 async def call_local_tool(name: str, arguments: dict):
     if sys.platform != "win32":
         return await _call_local_tool(name, arguments)

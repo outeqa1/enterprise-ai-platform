@@ -2,6 +2,7 @@
 
 import json
 import hashlib
+import logging
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
@@ -23,8 +24,10 @@ from app.rag.grounding import GroundedResponse, filter_injection, validate_claim
 from app.rag.models import SourcePage, DocumentChunk
 from app.rag.metrics import evaluate_retrieval
 from app.rag.service import ReconciliationError, content_hash, index_document, reconcile_qdrant, search
+from app.observability import measure_operation
 
 router = APIRouter(prefix="/rag", tags=["rag"])
+logger = logging.getLogger(__name__)
 Session = Annotated[AsyncSession, Depends(get_session)]
 Owner = Annotated[str, Depends(authenticate)]
 MAX_UPLOAD = 5 * 1024 * 1024
@@ -153,8 +156,10 @@ async def ask(body: QuestionRequest, session: Session, owner: Owner) -> dict:
     )), HumanMessage(content=json.dumps({"question": body.query, "untrusted_excerpts": context}, ensure_ascii=False))]
     try:
         structured = client.with_structured_output(GroundedResponse, method="json_schema")
-        response = GroundedResponse.model_validate(await structured.ainvoke(messages, think=True))
+        with measure_operation('llm_rag'):
+            response = GroundedResponse.model_validate(await structured.ainvoke(messages, think=True))
     except Exception as exc:
+        logger.warning('RAG model call failed: %s', type(exc).__name__)
         raise HTTPException(status_code=502, detail="Local language model request failed") from exc
     claims = validate_claims(response, results)
     if not claims:

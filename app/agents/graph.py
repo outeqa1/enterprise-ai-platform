@@ -24,6 +24,7 @@ from app.database import get_engine
 from app.protocols.mcp_client import call_local_tool
 from app.ml.routes import classify_text
 from app.rag.routes import QuestionRequest, ask
+from app.observability import measure_operation, operations_total
 
 Route = Literal["rag", "classification", "tool"]
 logger = logging.getLogger(__name__)
@@ -226,9 +227,12 @@ def build_graph(checkpointer=None):
                        ("rag", rag_agent), ("classification", classification_agent), ("tool", tool_agent),
                        ("reviewer", reviewer_agent), ("rejected", rejected)):
         async def record_node(state, operation=node, stage=name):
-            result = operation(state)
-            if inspect.isawaitable(result):
-                result = await result
+            with measure_operation('agent_' + stage):
+                result = operation(state)
+                if inspect.isawaitable(result):
+                    result = await result
+            if stage in {'reviewer', 'rejected'} and result.get('status') in {'completed', 'failed', 'rejected'}:
+                operations_total.labels('agent_run', result['status']).inc()
             return {**result, 'events': [stage]}
         workflow.add_node(name, record_node)
     workflow.add_edge(START, "router")

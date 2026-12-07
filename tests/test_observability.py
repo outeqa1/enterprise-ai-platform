@@ -7,6 +7,19 @@ from fastapi.testclient import TestClient
 
 from app.config import get_settings
 from app.main import app
+from app.observability import measure_operation, metrics_bytes
+
+
+def test_operation_metrics_record_real_success_and_error_without_input_labels():
+    with measure_operation('mcp_tool'):
+        pass
+    with pytest.raises(ValueError):
+        with measure_operation('rag_search'):
+            raise ValueError('synthetic private input')
+    metrics = metrics_bytes().decode()
+    assert 'enterprise_operation_total{operation="mcp_tool",outcome="success"}' in metrics
+    assert 'enterprise_operation_total{operation="rag_search",outcome="error"}' in metrics
+    assert 'synthetic private input' not in metrics
 
 
 def test_metrics_require_auth_and_use_route_templates(monkeypatch: pytest.MonkeyPatch) -> None:
