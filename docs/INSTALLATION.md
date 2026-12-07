@@ -2,6 +2,12 @@
 
 Run commands from the repository root unless stated otherwise. See the [project README](../README.md) for an overview.
 
+## Setup scripts (initial implementation)
+
+From the repository root, `./setup.ps1` checks prerequisites, retains an existing `.env`, requests consent before downloading missing models, builds containers, trains missing classifiers and starts the application. `./start.ps1` starts services and applies migrations; `./stop.ps1` stops services without deleting volumes. The scripts currently have been verified only as a repeat setup with existing local models and data, not as a fresh-clone installation. Containers run CPU PyTorch; Ollama manages GPU use separately. The setup refuses to replace credentials when a PostgreSQL volume exists but `.env` is missing.
+
+If PowerShell execution policy blocks scripts, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1` to set the policy for that process only; this does not modify the system policy. Do not commit `.env`, model weights or local artifacts.
+
 ## Windows setup
 
 Use Python 3.12, Git, Docker Desktop with Linux containers, VS Code, and PowerShell. Run commands from the repository root:

@@ -11,6 +11,8 @@ Develop the project in agreed stages. After each stage, report the outcome and c
 
 ## Current status
 
+- **Employer demonstration work in progress:** Initial Windows setup, start and stop scripts check local prerequisites, preserve existing configuration, and request consent before missing model downloads. A repeat setup using existing models and volumes passed locally; fresh-clone installation, first-time downloads and classifier training remain unverified. Demo workspace, business scenarios, new evaluations, and final documentation are not implemented yet.
+
 - **Portfolio documentation:** The README provides a concise project overview, and detailed setup, architecture, API, model, benchmark, security, testing and limitation guidance is organized under `docs/`. Repository description and topics are prepared for a later confirmed publication.
 
 - **Visual refinement:** Repaired corrupted Russian chat-history labels, moved sign-in and logout to the account dialog, styled document drag-and-drop and empty states, and widened the conversation list. Browser checks passed for all five sections in English and Russian with light and dark themes, plus a mobile viewport. The frontend suite passed 25 tests; six browser scenarios passed with the existing local model.
