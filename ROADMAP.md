@@ -11,6 +11,8 @@ Develop the project in agreed stages. After each stage, report the outcome and c
 
 ## Current status
 
+- **Setup health checks:** Start now verifies the ports actually published by Compose; this was checked with the existing project. A separate clean-clone test is still required.
+
 - **Setup isolation:** Setup now checks PostgreSQL volumes for its own Compose project and resolves the configured backend image, enabling a separate clean-clone test without reusing another project?s volume. Clean-clone validation remains outstanding.
 
 - **Orion scenarios:** Added localized example prompts in the workspace and a scenario guide. Expected answers are synthetic ground truth, not measured performance. Actual-result screenshots and full scenario evaluation remain outstanding.
