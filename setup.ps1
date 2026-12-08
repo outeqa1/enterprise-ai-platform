@@ -15,8 +15,18 @@ function New-RandomHex {
 }
 try {
     Step 'Checking prerequisites and hardware'
-    foreach ($name in @('py', 'git', 'node', 'npm.cmd', 'docker', 'ollama')) {
-        if (-not (Get-Command $name -ErrorAction SilentlyContinue)) { throw "$name is unavailable. Install it and reopen PowerShell." }
+    $prerequisites = @{
+        py = 'Python 3.12: https://www.python.org/downloads/'
+        git = 'Git: https://git-scm.com/downloads/win'
+        node = 'Node.js LTS: https://nodejs.org/en/download'
+        'npm.cmd' = 'Node.js LTS: https://nodejs.org/en/download'
+        docker = 'Docker Desktop: https://docs.docker.com/desktop/setup/install/windows-install/'
+        ollama = 'Ollama: https://ollama.com/download/windows'
+    }
+    $missing = @($prerequisites.Keys | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+    if ($missing.Count) {
+        foreach ($name in $missing) { Write-Host $prerequisites[$name] }
+        throw 'Install the missing prerequisites, then reopen PowerShell and run setup again.'
     }
     Run 'py' @('-3.12', '--version')
     Run 'git' @('--version')
@@ -81,6 +91,16 @@ try {
     } else { Write-Host 'Existing classifiers retained.' }
     Step 'Starting platform'
     & (Join-Path $PSScriptRoot 'start.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'Platform startup failed.' }
+    if ($token) {
+        $answer = Read-Host 'Copy the new sign-in token to the clipboard? Type YES to copy'
+        if ($answer -ceq 'YES') {
+            Set-Clipboard -Value $token
+            Write-Host 'Token copied. Clear your clipboard after signing in.'
+        }
+    }
+    Write-Host 'Open the workspace address above, sign in, then open Documents and choose Load Demo Workspace.'
+    Write-Host 'After indexing, open Document Q&A and ask a question about the demo documents.'
 } catch {
     Write-Error "Setup failed: $($_.Exception.Message)"
     exit 1

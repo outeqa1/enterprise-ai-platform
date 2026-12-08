@@ -72,3 +72,5 @@ docker compose --profile monitoring up -d prometheus grafana
 ```
 
 The ignored token file is mounted read-only into Prometheus. Grafana is available on `http://127.0.0.1:3000` with user `admin`, and Prometheus on `http://127.0.0.1:9090`; both are bound to loopback. Set the Grafana password before its first startup: Grafana persists credentials in its volume. The provisioned dashboard displays request rates, 5xx fraction, latency quantiles, and measured LLM/RAG/MCP/agent operations. Panels can be empty until matching events have occurred and Prometheus has scraped them. Do not commit credentials. `python -m scripts.smoke_monitoring` uses temporary credentials and an isolated Compose project to verify Grafana and an authenticated Prometheus scrape, then removes the resources it created.
+
+A subsequent isolated first-run check downloaded MiniLM, trained both classifiers, copied the generated token, authenticated and indexed all 20 demo documents. Qwen3 was already present; its download path was not exercised.

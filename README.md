@@ -26,7 +26,7 @@ A local-first AI engineering portfolio project for document intelligence, retrie
 - **Observability:** Prometheus metrics and Grafana dashboard for API and selected AI operations.
 
 ## Quick Start
-Requires Windows, Python 3.12, Git, Node.js, Docker Desktop and Ollama. Start Docker Desktop and Ollama first. From PowerShell:
+Install Python 3.12, Git, Node.js LTS, Docker Desktop and Ollama. Setup prints official installation links for missing tools. Start Docker Desktop and Ollama, then run in PowerShell:
 
 ```powershell
 git clone https://github.com/outeqa1/enterprise-ai-platform.git
