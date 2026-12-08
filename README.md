@@ -20,9 +20,9 @@ A local-first AI engineering portfolio project for document intelligence, retrie
 ## Key Features
 
 - **Document intelligence:** ingest PDF, DOCX, TXT and Markdown; search with dense retrieval, BM25 and reciprocal rank fusion; generate answers with source references.
-- **Local AI:** Qwen3 via Ollama, multilingual embeddings, classical and neural document classification.
+- **Local LLM inference and ML/NLP:** Qwen3 via Ollama, embeddings, and classical and neural document classification.
 - **Agent workflows:** LangGraph routing, human approval, PostgreSQL checkpoints, a restricted MCP tool and A2A task exchange.
-- **Workspace:** English/Russian interface, persistent user-scoped conversations, document management, light/dark themes and accessible controls.
+- **Workspace:** persistent user-scoped conversations, document management, light/dark themes and accessible controls.
 - **Observability:** Prometheus metrics and Grafana dashboard for API and selected AI operations.
 
 ## Quick Start
