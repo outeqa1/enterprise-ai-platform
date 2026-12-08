@@ -16,9 +16,22 @@ const sections: { id: Section; icon: string }[] = [
   { id: 'classification', icon: '◇' }, { id: 'agents', icon: '⠿' },
 ]
 
+function currentSection(): Section {
+  return sections.find(item => '/' + item.id === window.location.pathname.replace(/\/$/, ''))?.id ?? 'chat'
+}
+
 function App() {
   const [language, setLanguage] = useState<Language>(() => localStorage.getItem('ui-language') === 'ru' ? 'ru' : 'en')
-  const [section, setSection] = useState<Section>('chat')
+  const [section, setSection] = useState<Section>(currentSection)
+  useEffect(() => {
+    const restore = () => setSection(currentSection())
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [])
+  function navigate(id: Section) {
+    if (window.location.pathname !== '/' + id) window.history.pushState(null, '', '/' + id)
+    setSection(id)
+  }
   const [dark, setDark] = useState(() => localStorage.getItem('ui-theme') === 'dark')
   const [tokenDraft, setTokenDraft] = useState('')
   const [token, setToken] = useState('')
@@ -38,7 +51,7 @@ function App() {
   const help = { chat: t.chatHelp, documents: t.documentsHelp, rag: t.ragHelp, classification: t.classificationHelp, agents: t.agentsHelp }
   return <div className={`app ${dark ? 'dark' : ''}`}>
     <aside className="sidebar"><div className="brand"><span className="brand-mark">✳</span><span>enterprise<span className="brand-accent">.ai</span><small>PLATFORM</small></span></div>
-      <div className="workspace-label">{t.workspace}</div><nav aria-label={t.workspace}>{sections.map(({ id, icon }) => <button key={id} className={`nav-item ${section === id ? 'active' : ''}`} onClick={() => setSection(id)} aria-current={section === id ? 'page' : undefined}><span className="nav-icon" aria-hidden="true">{icon}</span>{t[id]}</button>)}</nav>
+      <div className="workspace-label">{t.workspace}</div><nav aria-label={t.workspace}>{sections.map(({ id, icon }) => <button key={id} className={`nav-item ${section === id ? 'active' : ''}`} onClick={() => navigate(id)} aria-current={section === id ? 'page' : undefined}><span className="nav-icon" aria-hidden="true">{icon}</span>{t[id]}</button>)}</nav>
       <div className="sidebar-bottom"><div className="status"><i />{t.secure}</div><p>AI WORKSPACE <span> / 01</span></p></div></aside>
     <main><header className="topbar"><div className="breadcrumb">{language === 'en' ? 'Workspace' : 'Рабочая область'} <span>/</span> <strong>{t[section]}</strong></div><div className="controls"><button onClick={() => setLanguage(language === 'en' ? 'ru' : 'en')} aria-label={t.language}>{language.toUpperCase()} ⌄</button><button onClick={() => setDark(!dark)} aria-label={dark ? t.light : t.dark}>{dark ? '☀' : '☾'}</button>{token && <span className="account-status" role="status">{language === 'en' ? 'Authenticated' : 'Авторизация успешна'}</span>}<button ref={profileButton} className="avatar profile-trigger" onClick={() => setProfileOpen(true)} aria-label={language === 'en' ? 'Account' : 'Аккаунт'} aria-haspopup="dialog">AI<span className={`profile-dot ${token ? 'online' : ''}`} /></button></div></header>
       <div className="content"><div className="eyebrow"><span /> {t.secure}</div><h1>{section === 'chat' ? t.welcome : t[section]}</h1><p className="intro">{section === 'chat' ? t.subtitle : help[section]}</p>

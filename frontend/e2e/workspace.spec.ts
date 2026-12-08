@@ -5,6 +5,21 @@ import fs from 'node:fs'
 const token = process.env.E2E_USER_TOKEN ?? ''
 const apiUrl = process.env.E2E_API_URL || 'http://127.0.0.1:8000'
 
+test('restores every section from its URL and browser history', async ({ page }) => {
+  const routes = ['chat', 'documents', 'rag', 'classification', 'agents']
+  await page.goto('/')
+  for (const [index, route] of routes.entries()) {
+    await page.locator('.nav-item').nth(index).click()
+    await expect(page).toHaveURL(new RegExp('/' + route + '$'))
+    await page.reload()
+    await expect(page.locator('.nav-item').nth(index)).toHaveAttribute('aria-current', 'page')
+  }
+  await page.goBack()
+  await expect(page.locator('.nav-item').nth(3)).toHaveAttribute('aria-current', 'page')
+  await page.goForward()
+  await expect(page.locator('.nav-item').nth(4)).toHaveAttribute('aria-current', 'page')
+})
+
 test('visual audit across sections, languages and themes', async ({ page }) => {
   test.setTimeout(120_000)
   const auditDir = process.env.VISUAL_AUDIT_DIR
