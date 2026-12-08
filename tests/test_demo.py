@@ -61,13 +61,16 @@ async def test_demo_does_not_claim_or_delete_personal_documents(monkeypatch: pyt
                 assert first.status_code == 200, first.text
                 assert first.json()['imported'] == 19
                 assert first.json()['skipped_personal_duplicates'] == 1
+                assert (await client.get('/documents/library')).json()['demo_count'] == 19
                 second = await client.post('/demo/workspace')
                 assert second.json()['imported'] == 0
                 app.dependency_overrides[authenticate] = lambda: other
+                assert (await client.get('/documents/library')).json()['demo_count'] == 0
                 assert (await client.delete('/demo/workspace')).json()['removed'] == 0
                 assert (await client.get(f'/documents/{personal}')).status_code == 404
                 app.dependency_overrides[authenticate] = lambda: owner
                 assert (await client.delete('/demo/workspace')).json()['removed'] == 19
+                assert (await client.get('/documents/library')).json()['demo_count'] == 0
                 assert (await client.get(f'/documents/{personal}')).status_code == 200
         finally:
             app.dependency_overrides.pop(get_session, None)

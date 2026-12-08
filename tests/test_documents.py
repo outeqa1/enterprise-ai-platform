@@ -81,3 +81,18 @@ async def test_missing_and_invalid_documents(client: AsyncClient) -> None:
     assert (await client.post("/documents", json={"title": "a", "content": "x" * 200001})).status_code == 422
     assert (await client.get("/documents", params={"limit": 101})).status_code == 422
     assert (await client.get("/documents/not-a-uuid")).status_code == 422
+
+
+@pytest.mark.anyio
+async def test_bulk_delete_checks_entire_selection_before_deleting(client: AsyncClient) -> None:
+    doc = (await client.post("/documents", json={"title": "Personal", "content": "Example"})).json()
+    app.dependency_overrides[authenticate] = lambda: "second_owner"
+    other = (await client.post("/documents", json={"title": "Other", "content": "Example"})).json()
+    app.dependency_overrides[authenticate] = lambda: "test_owner"
+    result = await client.post("/documents/bulk-delete", json={"ids": [doc["id"], other["id"]]})
+    assert result.status_code == 404
+    assert (await client.get(f"/documents/{doc['id']}")).status_code == 200
+    assert (await client.post("/documents/bulk-delete", json={"ids": []})).status_code == 422
+    assert (await client.post("/documents/bulk-delete", json={"ids": [doc["id"], doc["id"]]})).status_code == 204
+    app.dependency_overrides[authenticate] = lambda: "second_owner"
+    assert (await client.get(f"/documents/{other['id']}")).status_code == 200

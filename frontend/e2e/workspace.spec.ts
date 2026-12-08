@@ -122,6 +122,7 @@ test('bilingual workspace and authenticated document lifecycle', async ({ page, 
     const updated = await request.get(`${apiUrl}/documents/${id}`, { headers: { Authorization: `Bearer ${token}` } })
     expect((await updated.json() as { content: string }).content).toBe('Updated synthetic content')
     await page.getByRole('listitem').filter({ hasText: 'Synthetic E2E document' }).getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
     await expect(page.getByText('Synthetic E2E document')).toHaveCount(0)
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(page.getByRole('button', { name: /AI chat/ })).toBeVisible()
@@ -217,5 +218,42 @@ test('imports, repeats and removes only the Orion demo workspace', async ({ page
   await page.getByRole('button', { name: 'Load Demo Workspace' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Imported: 0; indexed: 0' })).toBeVisible({ timeout: 150_000 })
   await page.getByRole('button', { name: 'Remove demo' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Demo documents removed: 20' })).toBeVisible({ timeout: 150_000 })
+})
+
+test('confirms a selection and submits one bulk deletion', async ({ page, request }) => {
+  test.skip(!token, 'E2E_USER_TOKEN is required')
+  const headers = { Authorization: 'Bearer ' + token }
+  const ids: string[] = []
+  const suffix = Date.now()
+  try {
+    for (const index of [1, 2]) {
+      const response = await request.post(apiUrl + '/documents', {
+        headers, data: { title: `Bulk ${suffix} ${index}`, content: 'Temporary browser fixture' },
+      })
+      expect(response.ok()).toBeTruthy()
+      ids.push((await response.json()).id)
+    }
+    await page.goto('/documents')
+    await page.getByRole('button', { name: 'Account' }).click()
+    await page.getByLabel('Access token').fill(token)
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    for (const index of [1, 2]) await page.getByLabel(`Select Bulk ${suffix} ${index}`, { exact: true }).check()
+    const submit = page.getByRole('button', { name: 'Delete selected' })
+    await submit.click()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    let calls = 0
+    page.on('request', req => { if (req.url().endsWith('/documents/bulk-delete')) calls++ })
+    await submit.click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).evaluate(button => {
+      button.click()
+      button.click()
+    })
+    await expect(page.getByText('Selected documents deleted.')).toBeVisible()
+    await expect(page.getByText(`Bulk ${suffix} 1`, { exact: true })).toHaveCount(0)
+    expect(calls).toBe(1)
+  } finally {
+    for (const id of ids) await request.delete(apiUrl + '/documents/' + id, { headers })
+  }
 })

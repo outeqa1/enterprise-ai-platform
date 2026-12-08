@@ -1,23 +1,24 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Workspace } from './Workspace'
+
+const library = (items: object[] = [], demo_count = 0) => new Response(JSON.stringify({ items, demo_count, has_more: false }))
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 it('lists and deletes authenticated documents', async () => {
   const fetcher = vi.fn()
-    .mockResolvedValueOnce(new Response(JSON.stringify([{ id: '1', title: 'Policy', content: 'Text', source: null }])))
-    .mockResolvedValueOnce(new Response('{"status":"indexed"}'))
+    .mockResolvedValueOnce(library([{ id: '1', title: 'Policy', content: 'Text', source: null, status: 'indexed' }]))
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
-    .mockResolvedValueOnce(new Response('[]'))
+    .mockResolvedValueOnce(library())
   vi.stubGlobal('fetch', fetcher)
   render(<Workspace section="documents" language="en" token="token" />)
-  fireEvent.click(screen.getByRole('button', { name: 'Refresh list' }))
   await screen.findByText('Policy')
   await screen.findByText(/Indexed/)
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
   await waitFor(() => expect(screen.queryByText('Policy')).toBeNull())
-  expect(fetcher.mock.calls[2][0]).toBe('/api/documents/1')
+  expect(fetcher.mock.calls[1][0]).toBe('/api/documents/1')
 })
 
 it('requires a token for agent operations', () => {
@@ -66,7 +67,7 @@ it('renames a conversation through an accessible dialog and closes with Escape',
 })
 
 it('isolates document upload errors when switching sections', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 409 })))
+  vi.stubGlobal('fetch', vi.fn().mockImplementation((path: string) => Promise.resolve(path.includes('/library') ? library() : new Response('{}', { status: 409 }))))
   const { rerender } = render(<Workspace section="documents" language="en" token="token" />)
   fireEvent.change(screen.getByLabelText('File'), { target: { files: [new File(['x'], 'x.txt')] } })
   fireEvent.click(screen.getByRole('button', { name: 'Upload and index' }))
@@ -77,7 +78,7 @@ it('isolates document upload errors when switching sections', async () => {
 
 it('keeps late upload errors in documents after navigation', async () => {
   let finish!: (response: Response) => void
-  vi.stubGlobal('fetch', vi.fn().mockImplementation((path: string) => path === '/api/rag/documents' ? new Promise<Response>(resolve => { finish = resolve }) : Promise.resolve(new Response('[]'))))
+  vi.stubGlobal('fetch', vi.fn().mockImplementation((path: string) => path === '/api/rag/documents' ? new Promise<Response>(resolve => { finish = resolve }) : Promise.resolve(path.includes('/library') ? library() : new Response('[]'))))
   const { rerender } = render(<Workspace section="documents" language="en" token="token" />)
   fireEvent.change(screen.getByLabelText('File'), { target: { files: [new File(['x'], 'x.txt')] } })
   fireEvent.click(screen.getByRole('button', { name: 'Upload and index' }))
@@ -99,13 +100,13 @@ it('supports thinking mode using the keyboard-accessible switch', () => {
 })
 
 it('shows duplicate upload error and does not index the duplicate', async () => {
-  const fetcher = vi.fn().mockResolvedValue(new Response('{}', { status: 409 }))
+  const fetcher = vi.fn().mockImplementation((path: string) => Promise.resolve(path.includes('/library') ? library() : new Response('{}', { status: 409 })))
   vi.stubGlobal('fetch', fetcher)
   render(<Workspace section="documents" language="en" token="token" />)
   fireEvent.change(screen.getByLabelText('File'), { target: { files: [new File(['x'], 'x.txt')] } })
   fireEvent.click(screen.getByRole('button', { name: 'Upload and index' }))
   expect((await screen.findByRole('alert')).textContent).toContain('Document already exists')
-  expect(fetcher).toHaveBeenCalledTimes(1)
+  expect(fetcher.mock.calls.map(call => call[0]).sort()).toEqual(['/api/documents/library?offset=0', '/api/rag/documents'])
 })
 
 it('accepts a dropped file and shows its name', () => {
@@ -127,20 +128,18 @@ it('shows readable Russian labels for chat history', () => {
 
 it('edits a document and preserves its source', async () => {
   const fetcher = vi.fn()
-    .mockResolvedValueOnce(new Response(JSON.stringify([{ id: '1', title: 'Policy', content: 'Old', source: 'policy.txt' }])))
-    .mockResolvedValueOnce(new Response('{"status":"indexed"}'))
+    .mockResolvedValueOnce(library([{ id: '1', title: 'Policy', content: 'Old', source: 'policy.txt', status: 'indexed' }]))
     .mockResolvedValueOnce(new Response('{}'))
-    .mockResolvedValueOnce(new Response('[]'))
+    .mockResolvedValueOnce(library())
   vi.stubGlobal('fetch', fetcher)
   render(<Workspace section="documents" language="en" token="token" />)
-  fireEvent.click(screen.getByRole('button', { name: 'Refresh list' }))
   await screen.findByText(/Indexed/)
   fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
   fireEvent.change(screen.getByLabelText('Content'), { target: { value: 'New' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(4))
-  expect(fetcher.mock.calls[2][1].method).toBe('PUT')
-  expect(JSON.parse(fetcher.mock.calls[2][1].body as string)).toEqual({ title: 'Policy', content: 'New', source: 'policy.txt' })
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3))
+  expect(fetcher.mock.calls[1][1].method).toBe('PUT')
+  expect(JSON.parse(fetcher.mock.calls[1][1].body as string)).toEqual({ title: 'Policy', content: 'New', source: 'policy.txt' })
 })
 
 it('rejects a pending agent action', async () => {
@@ -203,11 +202,27 @@ it('keeps the visible conversation while streaming replies', async () => {
 
 it('loads demo documents and reports duplicates in the documents section', async () => {
   const fetcher = vi.fn()
+    .mockResolvedValueOnce(library())
     .mockResolvedValueOnce(new Response(JSON.stringify({ imported: 19, indexed: 19, skipped_personal_duplicates: 1 })))
-    .mockResolvedValueOnce(new Response('[]'))
+    .mockResolvedValueOnce(library())
   vi.stubGlobal('fetch', fetcher)
   render(<Workspace section="documents" language="en" token="token" />)
+  await screen.findByText('Loaded: 0 of 20')
   fireEvent.click(screen.getByRole('button', { name: 'Load Demo Workspace' }))
   expect(await screen.findByText(/personal duplicates skipped: 1/)).toBeTruthy()
-  expect(fetcher.mock.calls[0][0]).toBe('/api/demo/workspace')
+  expect(fetcher.mock.calls[1][0]).toBe('/api/demo/workspace')
+})
+
+
+it('shows the server retry interval without retrying a deletion', async () => {
+  const fetcher = vi.fn((path: string) => Promise.resolve(path.includes('/library')
+    ? library([{ id: '1', title: 'Policy', status: 'indexed' }])
+    : new Response(null, { status: 429, headers: { 'Retry-After': '17' } })))
+  vi.stubGlobal('fetch', fetcher)
+  render(<Workspace section="documents" language="en" token="token" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('Retry in 17 seconds')
+  expect(screen.getByText('Policy')).toBeTruthy()
+  expect(fetcher).toHaveBeenCalledTimes(2)
 })

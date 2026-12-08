@@ -258,8 +258,14 @@ async def test_upload_index_and_hybrid_search(monkeypatch: pytest.MonkeyPatch) -
                 assert reconciled.status_code == 200
                 assert reconciled.json()["status"] == "completed"
                 assert (await client.post(f"/rag/documents/{document_ids[0]}/index", json={})).status_code == 200
-                deleted = await client.delete(f"/documents/{document_ids[0]}")
+                deleted = await client.post("/documents/bulk-delete", json={"ids": document_ids})
                 assert deleted.status_code == 204
+                verifier = AsyncQdrantClient(url=service.get_settings().qdrant_url)
+                try:
+                    assert (await verifier.count(test_collection, exact=True)).count == 0
+                finally:
+                    await verifier.close()
+                assert not (await client.get("/documents/library")).json()["items"]
                 assert (await client.post("/rag/reconcile")).json()["status"] == "completed"
                 assert (await client.post("/rag/documents", files={"file": ("file.exe", b"x")})).status_code == 400
                 assert (await client.post(f"/rag/documents/{uuid4()}/index", json={})).status_code == 404

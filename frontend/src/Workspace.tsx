@@ -1,17 +1,17 @@
 import DemoExamples from './DemoExamples'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import 'katex/dist/katex.min.css'
-import { jsonBody, request, streamChat, type AgentRun, type DocumentItem, type Source } from './api'
+import { RateLimitError, jsonBody, request, streamChat, type AgentRun, type DocumentItem, type Source } from './api'
 
 type Section = 'chat' | 'documents' | 'rag' | 'classification' | 'agents'
 type Props = { section: Section; language: 'en' | 'ru'; token: string }
 type ChatModal = { kind: 'rename' | 'delete'; id: string; title: string }
 
-function ChatDialog({ modal, ru, busy, close, confirm }: { modal: ChatModal; ru: boolean; busy: boolean; close: () => void; confirm: (value: string) => void }) {
+function ChatDialog({ modal, ru, busy, close, confirm, heading, description }: { heading?: string; description?: string; modal: ChatModal; ru: boolean; busy: boolean; close: () => void; confirm: (value: string) => void }) {
   const [value, setValue] = useState(modal.title)
   const dialog = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -28,8 +28,8 @@ function ChatDialog({ modal, ru, busy, close, confirm }: { modal: ChatModal; ru:
         else if (items.length && !event.shiftKey && document.activeElement === items[items.length - 1]) { event.preventDefault(); items[0].focus() }
       }
     }}>
-      <h2 id="chat-dialog-title">{modal.kind === 'rename' ? (ru ? 'Переименовать диалог' : 'Rename conversation') : (ru ? 'Удалить диалог?' : 'Delete conversation?')}</h2>
-      <p>{modal.kind === 'delete' ? (ru ? `Диалог «${modal.title}» и его сообщения будут удалены.` : `“${modal.title}” and its messages will be deleted.`) : (ru ? 'Введите новое название диалога.' : 'Enter a new conversation title.')}</p>
+      <h2 id="chat-dialog-title">{heading ?? (modal.kind === 'rename' ? (ru ? 'Переименовать диалог' : 'Rename conversation') : (ru ? 'Удалить диалог?' : 'Delete conversation?'))}</h2>
+      <p>{description ?? (modal.kind === 'delete' ? (ru ? `Диалог «${modal.title}» и его сообщения будут удалены.` : `“${modal.title}” and its messages will be deleted.`) : (ru ? 'Введите новое название диалога.' : 'Enter a new conversation title.'))}</p>
       <form onSubmit={event => { event.preventDefault(); if (!busy && (modal.kind === 'delete' || value.trim())) confirm(value.trim()) }}>
         {modal.kind === 'rename' && <><label htmlFor="chat-title">{ru ? 'Название' : 'Title'}</label><input id="chat-title" value={value} maxLength={200} required onChange={event => setValue(event.target.value)} /></>}
         <div className="modal-actions"><button type="button" disabled={busy} onClick={close}>{ru ? 'Отмена' : 'Cancel'}</button><button type="submit" disabled={busy || (modal.kind === 'rename' && !value.trim())}>{modal.kind === 'rename' ? (ru ? 'Сохранить' : 'Save') : (ru ? 'Удалить' : 'Delete')}</button></div>
@@ -70,7 +70,14 @@ export function Workspace({ section, language, token }: Props) {
   const notice = notices[section] || ''
   const setNotice = (value: string) => setNotices(previous => ({ ...previous, [section]: value }))
   const [modal, setModal] = useState<ChatModal | null>(null)
-  const [indexStatus, setIndexStatus] = useState<Record<string, string>>({})
+  const [selected, setSelected] = useState<string[]>([])
+  const [deletion, setDeletion] = useState<{ ids: string[]; kind: 'single' | 'bulk' | 'demo'; title: string } | null>(null)
+  const [demoCount, setDemoCount] = useState<number | null>(null)
+  const [offset, setOffset] = useState(0)
+  const [hasMore, setHasMore] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const revision = useRef(0)
+  const actionLock = useRef(false)
   const requiresToken = true
 
   useEffect(() => {
@@ -92,15 +99,33 @@ export function Workspace({ section, language, token }: Props) {
   }
 
   async function runAction(action: () => Promise<void>) {
+    if (actionLock.current) return
+    actionLock.current = true
     setBusy(true); setError('')
-    try { await action() } catch (cause) { setNotice(''); setError(cause instanceof Error ? cause.message : 'Request failed') } finally { setBusy(false) }
+    try { await action() } catch (cause) { setNotice(''); setError(cause instanceof Error ? cause.message : 'Request failed') } finally { actionLock.current = false; setBusy(false) }
   }
-  const list = async () => {
-    const items = await request<DocumentItem[]>('/documents', token)
-    setDocuments(items); setDocumentsLoaded(true)
-    const statuses = await Promise.all(items.map(async doc => [doc.id, (await request<{ status: string }>(`/rag/documents/${doc.id}/status`, token)).status] as const))
-    setIndexStatus(Object.fromEntries(statuses))
-  }
+  const list = useCallback(async (signal?: AbortSignal) => {
+    const version = ++revision.current
+    setLoading(true)
+    try {
+      const result = await request<{ items: DocumentItem[]; demo_count: number; has_more: boolean }>(`/documents/library?offset=${offset}`, token, { signal })
+      if (signal?.aborted || version !== revision.current) return
+      setDocuments(result.items); setSelected([]); setDemoCount(result.demo_count)
+      setHasMore(result.has_more); setDocumentsLoaded(true)
+      if (!result.items.length && offset) setOffset(Math.max(0, offset - 100))
+    } finally {
+      if (version === revision.current) setLoading(false)
+    }
+  }, [offset, token])
+
+  useEffect(() => {
+    if (!token || section !== 'documents') return
+    const controller = new AbortController()
+    void Promise.resolve().then(() => controller.signal.aborted ? undefined : list(controller.signal)).catch((cause: Error) => {
+      if (!controller.signal.aborted) setErrors(previous => ({ ...previous, documents: cause.message }))
+    })
+    return () => controller.abort()
+  }, [list, section, token])
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!text.trim()) return
@@ -151,7 +176,28 @@ export function Workspace({ section, language, token }: Props) {
       setFile(null); await list(); setNotice(ru ? 'Документ загружен и проиндексирован.' : 'Document uploaded and indexed.')
     })
   }
-  async function remove(id: string) { await runAction(async () => { await request(`/documents/${id}`, token, { method: 'DELETE' }); await list() }) }
+  async function confirmRemoval() {
+    if (!deletion) return
+    await runAction(async () => {
+      setDeletion(null)
+      setNotice(ru ? 'Удаление документов…' : 'Deleting documents…')
+      try {
+        if (deletion.kind === 'demo') {
+          const result = await request<{ removed: number }>('/demo/workspace', token, { method: 'DELETE' })
+          setNotice(ru ? `Демонстрационных документов удалено: ${result.removed}.` : `Demo documents removed: ${result.removed}.`)
+        } else {
+          if (deletion.kind === 'single') await request(`/documents/${deletion.ids[0]}`, token, { method: 'DELETE' })
+          else await request('/documents/bulk-delete', token, jsonBody({ ids: deletion.ids }))
+          setNotice(ru ? 'Выбранные документы удалены.' : 'Selected documents deleted.')
+        }
+        setEditing(null)
+      } catch (cause) {
+        if (!(cause instanceof RateLimitError)) await list()
+        throw cause
+      }
+      await list()
+    })
+  }
   async function reindex(id: string) { await runAction(async () => { setNotice(ru ? 'Индексация…' : 'Indexing…'); await request(`/rag/documents/${id}/index`, token, jsonBody({})); await list(); setNotice(ru ? 'Индексация завершена.' : 'Indexing completed.') }) }
   async function saveEdit(event: FormEvent) {
     event.preventDefault()
@@ -191,12 +237,13 @@ export function Workspace({ section, language, token }: Props) {
       <section className="orion-block" aria-labelledby="orion-title">
         <h3 id="orion-title"><span aria-hidden="true">▤</span> Orion Technologies</h3>
         <p>{ru ? '20 демонстрационных документов о вымышленной компании. Удаление демонабора сохраняет ваши личные документы.' : 'Explore 20 sample documents from a fictional company. Removing the demo keeps your personal documents.'}</p>
+        <p>{demoCount !== null ? (ru ? `Загружено: ${demoCount} из 20` : `Loaded: ${demoCount} of 20`) : (ru ? 'Статус загрузки неизвестен' : 'Load status unavailable')}</p>
         <div className="action-row">
         <button disabled={!token || busy} onClick={() => void runAction(async () => { setNotice(ru ? 'Загрузка демонстрационных документов…' : 'Loading demo documents…'); const result = await request<{ imported: number; indexed: number; skipped_personal_duplicates: number }>('/demo/workspace', token, { method: 'POST' }); await list(); setNotice(ru ? `Добавлено: ${result.imported}; индексировано: ${result.indexed}; совпадений с личными документами: ${result.skipped_personal_duplicates}.` : `Imported: ${result.imported}; indexed: ${result.indexed}; personal duplicates skipped: ${result.skipped_personal_duplicates}.`) })}>{ru ? 'Загрузить демо Orion' : 'Load Demo Workspace'}</button>
-        <button disabled={!token || busy} onClick={() => void runAction(async () => { const result = await request<{ removed: number }>('/demo/workspace', token, { method: 'DELETE' }); await list(); setNotice(ru ? `Демонстрационных документов удалено: ${result.removed}.` : `Demo documents removed: ${result.removed}.`) })}>{ru ? 'Удалить демо' : 'Remove demo'}</button>
+        <button disabled={!token || busy || !demoCount} onClick={() => setDeletion({ ids: [], kind: 'demo', title: 'Orion Technologies' })}>{ru ? 'Удалить демо' : 'Remove demo'}</button>
       </div>
       </section>
-      <div className="documents-header"><div><span className="section-eyebrow">{ru ? 'БИБЛИОТЕКА' : 'YOUR LIBRARY'}</span><h2>{ru ? 'Документы' : 'Documents'}</h2><p>{ru ? 'Добавьте файлы в свою базу знаний.' : 'Add files to your knowledge base.'}</p></div><button className="refresh-button" disabled={!token || busy} onClick={() => void runAction(list)}><span aria-hidden="true">↻</span> {ru ? 'Обновить список' : 'Refresh list'}</button></div>
+      <div className="documents-header"><div><span className="section-eyebrow">{ru ? 'БИБЛИОТЕКА' : 'YOUR LIBRARY'}</span><h2>{ru ? 'Документы' : 'Documents'}</h2><p>{ru ? 'Добавьте файлы в свою базу знаний.' : 'Add files to your knowledge base.'}</p></div><button className="refresh-button" disabled={!token || busy || loading} onClick={() => void runAction(list)}><span aria-hidden="true">↻</span> {ru ? 'Обновить список' : 'Refresh list'}</button></div>
       <label className={`upload-zone ${dragging ? 'is-dragging' : ''} ${file ? 'has-file' : ''}`} onDragEnter={event => { event.preventDefault(); if (!busy) setDragging(true) }} onDragOver={event => { event.preventDefault(); if (!busy) event.dataTransfer.dropEffect = 'copy' }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) }} onDrop={event => { event.preventDefault(); setDragging(false); if (!busy) setFile(event.dataTransfer.files?.[0] ?? null) }}>
         <input className="file-input" aria-label={ru ? 'Файл' : 'File'} type="file" accept=".pdf,.docx,.txt,.md" disabled={busy} onChange={event => { setFile(event.target.files?.[0] ?? null); event.currentTarget.value = '' }} />
         <span className="upload-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4m-4 4 4-4 4 4"/><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg></span>
@@ -208,7 +255,17 @@ export function Workspace({ section, language, token }: Props) {
       {(!token || !file || busy) && <p className="notice">{busy ? (ru ? 'Дождитесь завершения операции.' : 'Wait for the current operation.') : !token ? (ru ? 'Для загрузки требуется авторизация.' : 'Sign in to upload.') : (ru ? 'Выберите файл для загрузки.' : 'Select a file to upload.')}</p>}
       {notice && <p role="status">{notice}</p>}
       {documents.length === 0 && <div className="document-empty"><span aria-hidden="true">▤</span><strong>{documentsLoaded ? (ru ? 'Документов пока нет' : 'No documents yet') : (ru ? 'Ваша библиотека' : 'Your library')}</strong><p>{documentsLoaded ? (ru ? 'Загрузите первый файл, чтобы начать работу.' : 'Upload your first file to get started.') : (ru ? 'Обновите список, чтобы увидеть свои документы.' : 'Refresh the list to see your documents.')}</p></div>}
-      <ul className="documents">{documents.map(doc => <li key={doc.id}><span>▤ <strong>{doc.title}</strong> · {({ indexed: ru ? 'Проиндексирован' : 'Indexed', not_indexed: ru ? 'Не проиндексирован' : 'Not indexed', stale: ru ? 'Нужна переиндексация' : 'Reindex required' } as Record<string, string>)[indexStatus[doc.id]] || (ru ? 'Статус неизвестен' : 'Status unknown')}</span><span className="action-row"><button disabled={busy} onClick={() => void reindex(doc.id)}>{ru ? 'Индексировать' : 'Index'}</button><button disabled={busy} onClick={() => setEditing(doc)}>{ru ? 'Изменить' : 'Edit'}</button><button disabled={busy} onClick={() => void remove(doc.id)}>{ru ? 'Удалить' : 'Delete'}</button></span></li>)}</ul>
+      {(loading || busy) && <p className="library-progress" role="status">{ru ? 'Выполняется операция…' : 'Operation in progress…'}</p>}
+      {documents.length > 0 && <div className="library-tools">
+        <label><input type="checkbox" checked={selected.length === documents.length} disabled={busy || loading} onChange={event => setSelected(event.target.checked ? documents.map(doc => doc.id) : [])} />{ru ? 'Выбрать все на странице' : 'Select all on page'}</label>
+        <span>{ru ? 'Выбрано' : 'Selected'}: {selected.length}</span>
+        <button disabled={!selected.length || busy || loading} onClick={() => setDeletion({ kind: 'bulk', ids: [...selected], title: String(selected.length) })}>{ru ? 'Удалить выбранные' : 'Delete selected'}</button>
+      </div>}
+      {deletion && <ChatDialog modal={{ kind: 'delete', id: '', title: deletion.title }} ru={ru} busy={busy} close={() => setDeletion(null)} confirm={() => void confirmRemoval()}
+        heading={deletion.kind === 'demo' ? (ru ? 'Удалить демонабор Orion?' : 'Remove Orion demo?') : (ru ? 'Подтвердить удаление' : 'Confirm deletion')}
+        description={deletion.kind === 'demo' ? (ru ? 'Личные документы останутся в библиотеке.' : 'Your personal documents will stay in the library.') : deletion.kind === 'single' ? deletion.title : (ru ? `Документов для удаления: ${deletion.ids.length}` : `Documents to delete: ${deletion.ids.length}`)} />}
+      <ul className="documents">{documents.map(doc => <li key={doc.id}><span><input type="checkbox" aria-label={`${ru ? 'Выбрать' : 'Select'} ${doc.title}`} disabled={busy || loading} checked={selected.includes(doc.id)} onChange={event => setSelected(event.target.checked ? [...selected, doc.id] : selected.filter(id => id !== doc.id))} /> <strong>{doc.title}</strong> · {({ indexed: ru ? 'Проиндексирован' : 'Indexed', not_indexed: ru ? 'Не проиндексирован' : 'Not indexed', stale: ru ? 'Нужна переиндексация' : 'Reindex required' } as Record<string, string>)[doc.status] || (ru ? 'Статус неизвестен' : 'Status unknown')}</span><span className="action-row"><button disabled={busy} onClick={() => void reindex(doc.id)}>{ru ? 'Индексировать' : 'Index'}</button><button disabled={busy} onClick={() => setEditing(doc)}>{ru ? 'Изменить' : 'Edit'}</button><button disabled={busy} onClick={() => setDeletion({ kind: 'single', ids: [doc.id], title: doc.title })}>{ru ? 'Удалить' : 'Delete'}</button></span></li>)}</ul>
+      {(hasMore || offset > 0) && <div className="action-row"><button disabled={busy || loading || !offset} onClick={() => setOffset(offset - 100)}>{ru ? 'Назад' : 'Previous'}</button><button disabled={busy || loading || !hasMore} onClick={() => setOffset(offset + 100)}>{ru ? 'Далее' : 'Next'}</button></div>}
       {editing && <form onSubmit={event => void saveEdit(event)}><label htmlFor="edit-title">{ru ? 'Название' : 'Title'}</label><input id="edit-title" value={editing.title} maxLength={255} required onChange={event => setEditing({ ...editing, title: event.target.value })} /><label htmlFor="edit-content">{ru ? 'Содержимое' : 'Content'}</label><textarea id="edit-content" value={editing.content} maxLength={200000} required onChange={event => setEditing({ ...editing, content: event.target.value })} /><p className="notice">{ru ? 'После сохранения повторно индексируйте документ для поиска.' : 'After saving, reindex the document to make it searchable.'}</p><div className="action-row"><button disabled={busy}>{ru ? 'Сохранить' : 'Save'}</button><button type="button" onClick={() => setEditing(null)}>{ru ? 'Отмена' : 'Cancel'}</button></div></form>}
     </> : <>
       <DemoExamples section={section} ru={ru} busy={busy} onSelect={setText} />
@@ -221,6 +278,6 @@ export function Workspace({ section, language, token }: Props) {
       {section === 'agents' && (run?.sources?.length || 0) > 0 && <div className="sources"><strong>{ru ? 'Источники' : 'Sources'}</strong>{run?.sources?.map(source => <p key={source.reference}>[{source.reference}] {source.title}{source.page !== null ? ` · ${ru ? 'стр.' : 'page'} ${source.page}` : ''}{source.quotes.map(quote => <q key={quote}>{quote}</q>)}</p>)}</div>}
       {section === 'agents' && run && <div className="run"><strong>{ru ? 'Задача агента' : 'Agent run'} · {ru ? ({ awaiting_approval: 'Ожидает подтверждения', completed: 'Завершена', rejected: 'Отклонена', failed: 'Ошибка' } as Record<string, string>)[run.status] || run.status : run.status}</strong><p>{agentText(run.approval?.plan || run.result || run.error)}</p><ol className="agent-steps" aria-label={ru ? 'Выполненные этапы' : 'Completed agent stages'}>{(run.events || []).map((stage, index) => <li key={`${stage}-${index}`}>{ru ? ({ router: 'Маршрутизация', planner: 'Планирование', approval: 'Подтверждение', rag: 'Поиск по документам', classification: 'Классификация', tool: 'Инструмент', reviewer: 'Проверка', rejected: 'Отклонение' } as Record<string, string>)[stage] || stage : stage}</li>)}</ol>{run.status === 'awaiting_approval' && <div className="action-row"><button disabled={busy} onClick={() => void approve(true)}>{ru ? 'Подтвердить' : 'Approve'}</button><button disabled={busy} onClick={() => void approve(false)}>{ru ? 'Отклонить' : 'Reject'}</button></div>}</div>}
     </>}
-    {error && <p className="error" role="alert">{ru ? 'Ошибка запроса' : 'Request error'}: {ru ? ({ 'Document already exists': 'этот документ уже загружен', 'HTTP 401': 'требуется авторизация', 'HTTP 403': 'доступ запрещён', 'HTTP 404': 'объект не найден', 'HTTP 409': 'операция занята', 'HTTP 413': 'файл слишком велик', 'HTTP 429': 'слишком много запросов', 'HTTP 503': 'сервис недоступен', 'Streaming failed': 'ошибка генерации', 'Stream ended unexpectedly': 'генерация прервана' } as Record<string, string>)[error] || 'операция не выполнена' : error}</p>}
+    {error && <p className="error" role="alert">{ru ? 'Ошибка запроса' : 'Request error'}: {error.startsWith('HTTP 429 ') ? (ru ? `Слишком много запросов. Повторите через ${error.slice(9)} с.` : `Too many requests. Retry in ${error.slice(9)} seconds.`) : ru ? ({ 'Documents removed; search index synchronization pending': 'документы удалены; требуется синхронизация поискового индекса', 'Document already exists': 'этот документ уже загружен', 'HTTP 401': 'требуется авторизация', 'HTTP 403': 'доступ запрещён', 'HTTP 404': 'объект не найден', 'HTTP 409': 'операция занята', 'HTTP 413': 'файл слишком велик', 'HTTP 429': 'слишком много запросов', 'HTTP 503': 'сервис недоступен', 'Streaming failed': 'ошибка генерации', 'Stream ended unexpectedly': 'генерация прервана' } as Record<string, string>)[error] || 'операция не выполнена' : error}</p>}
   </div>
 }
