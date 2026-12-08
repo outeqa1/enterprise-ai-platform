@@ -87,3 +87,8 @@ def possible_numeric_conflicts(claims: list[GroundedClaim]) -> list[tuple[int, i
             if SequenceMatcher(None, normalize(first.quote), normalize(second.quote)).ratio() >= 0.9:
                 conflicts.append((first.reference, second.reference))
     return conflicts
+
+
+def filter_irrelevant_claims(claims: list[GroundedClaim], similarities: list[float], threshold: float = 0.35) -> list[GroundedClaim]:
+    """Drop answer claims semantically unrelated to the user's question."""
+    return [claim for claim, score in zip(claims, similarities) if score >= threshold]

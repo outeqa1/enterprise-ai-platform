@@ -159,6 +159,12 @@ async def test_untrusted_context_and_citation_validation(monkeypatch: pytest.Mon
                                                        quote="The employee is entitled to leave.")])
 
     monkeypatch.setattr(routes, "search", fake_search)
+    class RelevantEmbedder:
+        def encode(self, texts):
+            import torch
+            return torch.tensor([[1.0, 0.0]] + [[0.8, 0.6] for _ in texts[1:]])
+
+    monkeypatch.setattr(routes, "get_embedder", lambda: RelevantEmbedder())
     monkeypatch.setattr(routes, "ChatOllama", FakeModel)
     result = await routes.ask(routes.QuestionRequest(query="What does the document contain?"), None, "test_owner")
     assert result["sources"][0]["page"] == 2
@@ -348,7 +354,7 @@ async def test_answer_surfaces_conflicting_quotes_with_both_sources(
 
     class FakeEmbedder:
         def encode(self, texts):
-            return torch.eye(len(texts))
+            return torch.tensor([[1.0, 0.0]] + [[0.8, 0.6] for _ in texts[1:]])
 
     monkeypatch.setattr(routes, "search", fake_search)
     monkeypatch.setattr(routes, "ChatOllama", FakeModel)
@@ -359,3 +365,13 @@ async def test_answer_surfaces_conflicting_quotes_with_both_sources(
     assert "Sources may conflict:" in result["answer"]
     assert "24 days" in result["answer"] and "28 days" in result["answer"]
     assert {source["reference"] for source in result["sources"]} == {1, 2}
+
+
+def test_question_relevance_filter_drops_unrelated_claim_but_keeps_answers():
+    from app.rag.grounding import GroundedClaim, filter_irrelevant_claims
+    claims = [
+        GroundedClaim(claim="Project Atlas has an approved budget of USD 120,000.", reference=1, quote="The approved budget is USD 120,000."),
+        GroundedClaim(claim="The monthly service fee is USD 3,000.", reference=2, quote="The monthly service fee is USD 3,000."),
+    ]
+    assert filter_irrelevant_claims(claims, [0.61, 0.21]) == [claims[0]]
+    assert filter_irrelevant_claims(claims[:1], [0.38]) == claims[:1]

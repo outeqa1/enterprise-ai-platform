@@ -21,7 +21,7 @@ from app.agents.auth import authenticate
 from app.database import get_session
 from app.models import Document
 from app.rag.ingestion import extract_pages
-from app.rag.grounding import GroundedResponse, filter_injection, validate_claims, group_claims, possible_numeric_conflicts
+from app.rag.grounding import GroundedResponse, filter_injection, validate_claims, group_claims, possible_numeric_conflicts, filter_irrelevant_claims
 from app.nlp.embeddings import get_embedder
 from app.rag.models import SourcePage, DocumentChunk
 from app.rag.metrics import evaluate_retrieval
@@ -167,6 +167,14 @@ async def ask(body: QuestionRequest, session: Session, owner: Owner) -> dict:
         logger.warning('RAG model call failed: %s', type(exc).__name__)
         raise HTTPException(status_code=502, detail="Local language model request failed") from exc
     claims = validate_claims(response, results, body.query)
+    if claims:
+        def question_relevance() -> list[float]:
+            vectors = get_embedder().encode([body.query, *[claim.claim for claim in claims]])
+            return (vectors[1:] @ vectors[0]).tolist()
+        try:
+            claims = filter_irrelevant_claims(claims, await run_in_threadpool(question_relevance))
+        except Exception:
+            logger.warning("Claim relevance check unavailable; retaining quote-validated claims")
     if not claims:
         return {"answer": "Insufficient verifiable citations in the generated answer.", "sources": []}
     if len(claims) > 1:
