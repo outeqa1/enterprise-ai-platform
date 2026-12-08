@@ -381,3 +381,16 @@ def test_question_relevance_filter_drops_unrelated_claim_but_keeps_answers():
     ]
     assert filter_irrelevant_claims(claims, [0.61, 0.21]) == [claims[0]]
     assert filter_irrelevant_claims(claims[:1], [0.38]) == claims[:1]
+
+
+def test_validates_each_corroborating_quote_independently() -> None:
+    from app.rag.grounding import GroundedResponse, group_claims, validate_claims
+
+    quotes = ["The retention period is 90 days.", "Records are kept for 90 days.", "Retention is 30 days."]
+    response = GroundedResponse.model_validate({"claims": [{
+        "claim": "Records are retained for 90 days.", "reference": 1, "quote": quotes[0],
+        "corroboration": [{"reference": 2, "quote": quotes[1]}, {"reference": 3, "quote": quotes[2]}],
+    }]})
+    valid = validate_claims(response, [{"text": quote} for quote in quotes])
+    groups = group_claims(valid, [[1, 0], [0, 1]])
+    assert [[claim.reference for claim in group] for group in groups] == [[1, 2]]

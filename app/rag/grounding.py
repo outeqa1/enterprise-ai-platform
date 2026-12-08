@@ -11,10 +11,14 @@ INJECTION = re.compile(
 )
 
 
-class GroundedClaim(BaseModel):
-    claim: str = Field(min_length=1, max_length=2000)
+class Evidence(BaseModel):
     reference: int = Field(ge=1)
     quote: str = Field(min_length=8, max_length=1000)
+
+
+class GroundedClaim(Evidence):
+    claim: str = Field(min_length=1, max_length=2000)
+    corroboration: list[Evidence] = Field(default_factory=list, max_length=19)
 
 
 class GroundedResponse(BaseModel):
@@ -33,21 +37,41 @@ def numeric_values(value: str) -> set[str]:
 
 def validate_claims(response: GroundedResponse, results: list[dict], question: str = "") -> list[GroundedClaim]:
     valid = []
-    for claim in response.claims:
-        if claim.reference > len(results):
-            continue
-        if claim.quote not in results[claim.reference - 1]["text"]:
-            continue
-        normalized_claim = " ".join(claim.claim.casefold().rstrip("?.!").split())
-        normalized_question = " ".join(question.casefold().rstrip("?.!").split())
-        if normalized_question and normalized_claim == normalized_question:
-            continue
-        if not numeric_values(claim.claim).issubset(numeric_values(claim.quote)):
-            continue
-        if INJECTION.search(claim.claim) or INJECTION.search(claim.quote):
-            continue
-        valid.append(claim)
+    for statement in response.claims:
+        for evidence in [statement, *statement.corroboration]:
+            claim = GroundedClaim(claim=statement.claim, reference=evidence.reference, quote=evidence.quote)
+            if supported(claim, results, question):
+                valid.append(claim)
     return valid
+
+
+def supported(claim: GroundedClaim, results: list[dict], question: str) -> bool:
+    if claim.reference > len(results):
+        return False
+    if claim.quote not in results[claim.reference - 1]["text"]:
+        return False
+    normalized_claim = " ".join(claim.claim.casefold().rstrip("?.!").split())
+    normalized_question = " ".join(question.casefold().rstrip("?.!").split())
+    if normalized_question and normalized_claim == normalized_question:
+        return False
+    if not numeric_values(claim.claim).issubset(numeric_values(claim.quote)):
+        return False
+    if INJECTION.search(claim.claim) or INJECTION.search(claim.quote):
+        return False
+    return True
+
+
+def comparison_text(value: str) -> str:
+    """Use consistent thousands separators and currency wording for similarity only."""
+    value = re.sub(r"(?<=\d)[ ,\u00a0\u202f](?=\d{3}(?!\d))", "", value.casefold())
+    for canonical, pattern in (
+        ("usd", r"\bus dollars?\b|\bdollars?\b|\bдоллар\w*(?: сша)?\b|\$"),
+        ("eur", r"\beuros?\b|\bевро\b|€"),
+        ("gbp", r"\bpounds? sterling\b|£"),
+    ):
+        value = re.sub(pattern, f" {canonical} ", value)
+        value = re.sub(rf"\b({canonical})\s+(\d+(?:\.\d+)?)\b", r"\2 \1", value)
+    return " ".join(value.split())
 
 
 def group_claims(claims: list[GroundedClaim], similarities: list[list[float]], threshold: float = 0.95) -> list[list[GroundedClaim]]:
@@ -58,11 +82,11 @@ def group_claims(claims: list[GroundedClaim], similarities: list[list[float]], t
     def marker_set(value: str) -> set[str]:
         equivalents = {'usd': 'usd', 'dollar': 'usd', 'dollars': 'usd', '$': 'usd',
                        'eur': 'eur', 'euro': 'eur', 'euros': 'eur', '€': 'eur'}
-        return {equivalents.get(part.casefold(), part.casefold()) for part in markers.findall(value)}
+        return {equivalents.get(part.casefold(), part.casefold()) for part in markers.findall(comparison_text(value))}
     for i, claim in enumerate(claims):
         for group in groups:
             # Complete-link comparison prevents unrelated claims merging transitively.
-            if all(similarities[i][j] >= threshold
+            if all((claim.claim == claims[j].claim or similarities[i][j] >= threshold)
                    and numeric_values(claim.claim) == numeric_values(claims[j].claim)
                    and bool(negation.search(claim.claim)) == bool(negation.search(claims[j].claim))
                    and marker_set(claim.claim) == marker_set(claims[j].claim)
