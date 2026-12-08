@@ -11,6 +11,8 @@ Develop the project in agreed stages. After each stage, report the outcome and c
 
 ## Current status
 
+- **Orion workspace:** The four prompt-based sections share collapsible example cards. Documents groups demo actions separately from personal uploads. The [latest RAG evaluation](data/rag_quality_evaluation.md) records the remaining Russian vacation-answer validation failure and the risk of filtering useful indirect answers.
+
 - **Orion evaluation and clean-clone verification:** A clean local clone installed the previously approved MiniLM model, trained both classifiers, applied migrations and started isolated containers; Qwen3 and Ollama were already installed. Twenty corrected bilingual demo documents were imported and re-imported without duplicates. On six synthetic questions, all RAG responses had relevant cited sources but the numeric-answer proxy matched only one of three Russian answers; some Russian responses repeated the question. See `docs/BENCHMARKS.md` for actual results and limitations. Seven isolated browser scenarios passed, including demo import/removal; this is not production validation.
 
 - **Setup health checks:** Start now verifies the ports actually published by Compose; this was checked with the existing project. The clean-clone run used isolated published ports and passed.

@@ -17,6 +17,25 @@ test('visual audit across sections, languages and themes', async ({ page }) => {
       const sections = language === 'ru' ? ['AI-чат', 'Документы', 'Вопросы к документам', 'Классификация', 'Агенты'] : ['AI chat', 'Documents', 'Document Q&A', 'Classification', 'Agents']
       for (const [index, label] of sections.entries()) {
         await page.locator('nav').getByRole('button', { name: label, exact: true }).click()
+        const demo = page.locator('.orion-block')
+        await expect(demo).toContainText('Orion Technologies')
+        if (index !== 1) {
+          const summary = demo.locator('summary')
+          const card = demo.getByRole('button').first()
+          const prompt = await card.locator('small').innerText()
+          await card.click()
+          await expect(page.locator('#workspace-input')).toHaveValue(prompt)
+          await summary.click()
+          await expect(card).toBeHidden()
+          await summary.click()
+        }
+        for (const width of [390, 768, 1280]) {
+          await page.setViewportSize({ width, height: 900 })
+          const bounds = await demo.boundingBox()
+          expect(bounds!.x).toBeGreaterThanOrEqual(0)
+          expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width)
+          expect(await demo.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+        }
         const text = await page.locator('body').innerText()
         expect(text).not.toMatch(/\?{3,}|\uFFFD/)
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
