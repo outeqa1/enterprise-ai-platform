@@ -46,4 +46,4 @@ Hardware: Windows, RTX 4060 Laptop GPU (8 GiB), 15.3 GiB system RAM; existing `q
 
 ## Later RAG quality checks
 
-The subsequent six-question retest recorded numeric proxy and relevant-source results of 3/3 English and 2/3 Russian each. The Russian vacation answer failed citation validation. A later single Atlas check returned one budget claim with two citations in both languages after corroborating quotes were added. An earlier Russian response included unrelated facts. These individual checks do not establish broad reliability. See the [full evaluation](../data/rag_quality_evaluation.md) and [roadmap](../ROADMAP.md).
+The subsequent six-question retest recorded numeric proxy and relevant-source results of 3/3 English and 2/3 Russian each. The Russian vacation answer failed citation validation. A later single Atlas check returned one budget claim with two citations in both languages after corroborating quotes were added. An earlier Russian response included unrelated facts. These individual checks do not establish broad reliability. See the [full evaluation](../data/rag_quality_evaluation.md) and [roadmap](ROADMAP.md).

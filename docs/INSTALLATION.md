@@ -2,31 +2,35 @@
 
 Run commands from the repository root unless stated otherwise. See the [project README](../README.md) for an overview.
 
-## Setup scripts (initial implementation)
+## Docker Quick Start on Windows
+
+Install [Git](https://git-scm.com/downloads/win), [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) with Linux containers, and [Ollama](https://ollama.com/download/windows). Start Docker Desktop and Ollama, then use the PowerShell command in the README. The backend image includes Python and the frontend image builds with Node.js.
 
 From the repository root, `./setup.ps1` checks prerequisites, retains an existing `.env`, requests consent before downloading missing models, builds containers, trains missing classifiers and starts the application. `./start.ps1` starts services and applies migrations; `./stop.ps1` stops services without deleting volumes. A clean local clone was verified on 2026-12-07 with isolated Compose ports: MiniLM was downloaded after consent, classifiers were trained, migrations applied and the application started. Ollama and qwen3:4b were already installed on the host. Docker build caches and the package network were available. Containers run CPU PyTorch; Ollama manages GPU use separately. The setup refuses to replace credentials when a PostgreSQL volume exists but `.env` is missing.
 
 If PowerShell execution policy blocks scripts, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1` to set the policy for that process only; this does not modify the system policy. Do not commit `.env`, model weights or local artifacts.
 
-## Windows setup
+## Optional local backend development
 
 Use Python 3.12, Git, Docker Desktop with Linux containers, VS Code, and PowerShell. Run commands from the repository root:
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements/requirements.txt
 .\.venv\Scripts\python.exe -m pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu130
-.\.venv\Scripts\python.exe -m pip install -r requirements-deep.txt
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-llm.txt
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt -r requirements-agents.txt -r requirements-protocols.txt
-Copy-Item .env.example .env
+.\.venv\Scripts\python.exe -m pip install -r requirements/requirements-deep.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements/requirements.txt -r requirements/requirements-llm.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements/requirements.txt -r requirements/requirements-deep.txt -r requirements/requirements-llm.txt -r requirements/requirements-rag.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements/requirements.txt -r requirements/requirements-deep.txt -r requirements/requirements-llm.txt -r requirements/requirements-rag.txt -r requirements/requirements-agents.txt -r requirements/requirements-protocols.txt
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 docker compose up -d --wait
 .\.venv\Scripts\python.exe -m alembic upgrade head
 ```
 
 The commands create a virtual environment, install dependencies and a CUDA PyTorch build, configure a local database, start PostgreSQL, and apply migrations. For CPU, use the PyTorch `cpu` index instead of `cu130`; see [PyTorch installation](https://pytorch.org/get-started/locally/). If `py` is unavailable, use the full path to Python 3.12. Set a local database password in `.env` and in `DATABASE_URL`; changing environment values does not change credentials in an existing PostgreSQL volume. The example password is for local development only.
-## Frontend
+## Optional local frontend development
+
+Install Node.js LTS and npm for the following commands.
 
 The React/TypeScript interface provides responsive navigation, English/Russian text, light/dark themes, chat, document upload/index/list/edit/delete, source-backed RAG answers, classification and agent approval. Agent runs started from the interface execute in a background process task; the interface polls persisted graph checkpoints for completed nodes. A process restart can interrupt an active run; only pending approvals can be resumed. Document index status reflects PostgreSQL chunks, not an independent Qdrant availability check. Conversations and messages are stored in PostgreSQL per owner; up to 20 recent messages are sent as model context. Thinking mode is off by default and can be enabled for Qwen3. To prevent tagged reasoning from reaching users or storage, the backend buffers each full response before sending its final visible text over SSE; this increases time to first visible text. Existing assistant messages are filtered on retrieval and before reuse as context, but existing database rows are not rewritten. Untagged reasoning with no detectable delimiter cannot be reliably distinguished from an answer. Interrupted generation can leave a user message without a reply. Chat data is not encrypted at rest. Edited documents must be reindexed before they can be searched; the interface provides an Index action. Start the backend as documented below, then run in PowerShell from the project root:
 

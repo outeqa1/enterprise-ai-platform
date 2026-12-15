@@ -16,10 +16,7 @@ function New-RandomHex {
 try {
     Step 'Checking prerequisites and hardware'
     $prerequisites = @{
-        py = 'Python 3.12: https://www.python.org/downloads/'
         git = 'Git: https://git-scm.com/downloads/win'
-        node = 'Node.js LTS: https://nodejs.org/en/download'
-        'npm.cmd' = 'Node.js LTS: https://nodejs.org/en/download'
         docker = 'Docker Desktop: https://docs.docker.com/desktop/setup/install/windows-install/'
         ollama = 'Ollama: https://ollama.com/download/windows'
     }
@@ -28,10 +25,7 @@ try {
         foreach ($name in $missing) { Write-Host $prerequisites[$name] }
         throw 'Install the missing prerequisites, then reopen PowerShell and run setup again.'
     }
-    Run 'py' @('-3.12', '--version')
     Run 'git' @('--version')
-    Run 'node' @('--version')
-    Run 'npm.cmd' @('--version')
     Run 'docker' @('info', '--format', '{{.ServerVersion}}')
     Run 'docker' @('compose', 'version')
     $ram = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB

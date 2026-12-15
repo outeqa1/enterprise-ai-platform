@@ -14,7 +14,7 @@ Enterprise AI Platform is an educational GitHub portfolio project: a backend pla
 ## Workflow
 
 1. Before each stage, inspect repository status, existing files, and the tools needed for that stage. Report unavailable dependencies and never claim checks were run when they were not.
-2. Follow `ROADMAP.md` and perform only the agreed stage. After reporting results and checks, wait for the user's explicit confirmation before starting another stage.
+2. Follow `docs/ROADMAP.md` and perform only the agreed stage. After reporting results and checks, wait for the user's explicit confirmation before starting another stage.
 3. Explain code, key decisions, commands, and verification results to the user in Russian, with the educational goal in mind. Provide Windows PowerShell commands and explain where to run them.
 4. Review existing code and preserve user changes. Do not install global dependencies or change system settings without necessity and authorization.
 5. Define a verifiable outcome for each stage, run suitable tests or checks, and state limitations honestly. Update the roadmap to reflect actual progress.

@@ -2,6 +2,16 @@
 
 Run commands from the repository root unless stated otherwise. See the [project README](../README.md) for an overview.
 
+## Technology stack
+
+| Layer | Technologies |
+| --- | --- |
+| Interface | React, TypeScript, Vite |
+| API and data | Python, FastAPI, PostgreSQL, pgvector, Qdrant |
+| AI and retrieval | PyTorch, Transformers, scikit-learn, LlamaIndex, Ollama |
+| Agents and protocols | LangChain, LangGraph, MCP, A2A |
+| Operations and tests | Docker Compose, GitHub Actions, Prometheus, Grafana, Pytest, Playwright |
+
 ## Architecture
 
 ```mermaid
@@ -86,7 +96,7 @@ Compare current versions, resource usage, English/Russian analyzers, retrieval m
 Install the pinned agent dependencies together with the existing requirements to avoid dependency upgrades, then apply migrations:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt -r requirements-agents.txt -r requirements-protocols.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements/requirements.txt -r requirements/requirements-deep.txt -r requirements/requirements-llm.txt -r requirements/requirements-rag.txt -r requirements/requirements-agents.txt -r requirements/requirements-protocols.txt
 .\.venv\Scripts\python.exe -m alembic upgrade head
 ```
 
@@ -114,7 +124,7 @@ The two real local smoke scenarios classified an English invoice as `finance` an
 Install protocol SDKs together with all existing requirement files to preserve the FastAPI and Starlette constraints:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-deep.txt -r requirements-llm.txt -r requirements-rag.txt -r requirements-agents.txt -r requirements-protocols.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements/requirements.txt -r requirements/requirements-deep.txt -r requirements/requirements-llm.txt -r requirements/requirements-rag.txt -r requirements/requirements-agents.txt -r requirements/requirements-protocols.txt
 .\.venv\Scripts\python.exe -m pytest tests/test_protocols.py -q
 ```
 
